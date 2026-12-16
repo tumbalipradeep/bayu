@@ -6,7 +6,7 @@
 
 **Bayu** is a browser mixed-reality workspace you control with your hands. It uses your camera for passthrough, tracks your hands, and puts floating panels in front of you — a "VR without VR" that runs on a phone or laptop with no extra hardware.
 
-> Status: **Stage (e) in progress** (capture tools + gesture tutorial).
+> Status: **Stage (f) polish** (torch, focus sound, compass). Core must-haves are complete.
 
 ## Features (planned / in progress)
 
@@ -166,6 +166,18 @@ After the first load, the app shell works offline (camera/hand tracking need the
 
 **Laptop:** start camera → hold a hand up → press `S` (a PNG downloads). Open the Camera panel → Record 8s → move your hand → stop or wait. On first run, the tutorial opens; follow the three steps or Skip.
 **Phone:** Camera panel → Photo (share sheet appears if supported) → Record 8s. Finish or skip the tutorial; reload and confirm it does not auto-open again.
+
+## Stage (f) — polish and phone extras
+
+- Camera panel **Torch** button (only enabled when the camera track supports it; phones).
+- Pomodoro **Focus sound**: soft looping filtered noise via WebAudio, with a toggle.
+- Clock panel **compass heading** on phones with orientation sensors (degrades to `--`).
+- Capture errors are surfaced as toasts instead of unhandled rejections.
+
+### How to test stage (f)
+
+**Phone:** Camera panel → Torch (on a phone with a flash). Clock panel → rotate the phone and watch the heading. Pomodoro → Focus sound on/off.
+**Laptop:** Torch is disabled; Focus sound works; heading stays `--` (no sensor).
 
 ## Tech
 

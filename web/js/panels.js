@@ -157,7 +157,44 @@ const PANELS = {
       resetBtn.type = 'button';
       resetBtn.className = 'small-btn';
       resetBtn.textContent = 'Reset';
-      controls.append(startBtn, resetBtn);
+      const ambBtn = document.createElement('button');
+      ambBtn.type = 'button';
+      ambBtn.className = 'small-btn';
+      ambBtn.textContent = 'Focus sound';
+      let noiseCtx = null;
+      let noiseSrc = null;
+      function stopAmbient() {
+        try { noiseSrc?.stop(); } catch {}
+        noiseSrc = null;
+        if (noiseCtx) { try { noiseCtx.close(); } catch {} noiseCtx = null; }
+        ambBtn.classList.remove('active');
+        ambBtn.textContent = 'Focus sound';
+      }
+      ambBtn.addEventListener('click', () => {
+        if (noiseCtx) { stopAmbient(); return; }
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          noiseCtx = new AC();
+          const buf = noiseCtx.createBuffer(1, noiseCtx.sampleRate * 2, noiseCtx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * 0.35;
+          noiseSrc = noiseCtx.createBufferSource();
+          noiseSrc.buffer = buf;
+          noiseSrc.loop = true;
+          const filter = noiseCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 900;
+          const gain = noiseCtx.createGain();
+          gain.gain.value = 0.03;
+          noiseSrc.connect(filter).connect(gain).connect(noiseCtx.destination);
+          noiseSrc.start();
+          ambBtn.classList.add('active');
+          ambBtn.textContent = 'Sound on';
+        } catch { stopAmbient(); }
+      });
+      api.onClose(stopAmbient);
+      controls.append(startBtn, resetBtn, ambBtn);
 
       function paint() {
         display.textContent = fmtClock(remaining);
@@ -222,7 +259,21 @@ const PANELS = {
       const weather = document.createElement('div');
       weather.className = 'clock-weather';
       weather.textContent = 'Weather: loading…';
-      body.append(time, date, weather);
+      const compass = document.createElement('div');
+      compass.className = 'clock-compass';
+      compass.textContent = 'Heading: --';
+      body.append(time, date, weather, compass);
+
+      if (window.DeviceOrientationEvent) {
+        const onOrient = (e) => {
+          if (typeof e.alpha !== 'number') return;
+          const deg = (360 - e.alpha) % 360;
+          const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+          compass.textContent = `Heading: ${Math.round(deg)}° ${dirs[Math.round(deg / 45) % 8]}`;
+        };
+        window.addEventListener('deviceorientation', onOrient, true);
+        api.onClose(() => window.removeEventListener('deviceorientation', onOrient, true));
+      }
 
       function paint() {
         const d = new Date();
@@ -855,6 +906,15 @@ const PANELS = {
       const menu = document.createElement('button');
       menu.type = 'button'; menu.className = 'small-btn'; menu.textContent = 'More settings';
       menu.addEventListener('click', () => api.openSettings?.());
+      const torch = document.createElement('button');
+      torch.type = 'button'; torch.className = 'small-btn'; torch.textContent = 'Torch';
+      torch.disabled = !api.getTorchSupport?.();
+      torch.title = torch.disabled ? 'Torch not available on this camera' : 'Toggle flashlight';
+      torch.addEventListener('click', async () => {
+        const on = await api.toggleTorch?.();
+        torch.classList.toggle('active', !!on);
+        torch.textContent = on ? 'Torch on' : 'Torch';
+      });
       const photo = document.createElement('button');
       photo.type = 'button'; photo.className = 'small-btn'; photo.textContent = 'Photo';
       photo.addEventListener('click', () => { api.capturePhoto?.(); });
@@ -865,7 +925,7 @@ const PANELS = {
         setTimeout(() => { record.textContent = api.isRecording?.() ? 'Stop' : 'Record 8s'; }, 80);
       });
       api.onClose(() => { if (api.isRecording?.()) api.stopRecording?.(); });
-      row.append(flip, recenter, photo, record, menu);
+      row.append(flip, recenter, torch, photo, record, menu);
       body.append(info, row);
     }
   }
@@ -878,7 +938,8 @@ export class PanelManager {
     container, onToast, onOpenSettings, onSettingChange,
     getCameraInfo, onFlipCamera, onRecenter,
     mountWallpaperUI, getHandState,
-    capturePhoto, toggleRecording, stopRecording, isRecording
+    capturePhoto, toggleRecording, stopRecording, isRecording,
+    getTorchSupport, toggleTorch
   }) {
     this.container = container;
     this.onToast = onToast;
@@ -893,6 +954,8 @@ export class PanelManager {
     this.toggleRecording = toggleRecording;
     this.stopRecording = stopRecording;
     this.isRecording = isRecording;
+    this.getTorchSupport = getTorchSupport;
+    this.toggleTorch = toggleTorch;
     this.handListeners = new Set();
     this.handHooks = new Map();
 
@@ -999,6 +1062,8 @@ export class PanelManager {
       toggleRecording: () => this.toggleRecording?.(),
       stopRecording: () => this.stopRecording?.(),
       isRecording: () => this.isRecording?.() || false,
+      getTorchSupport: () => this.getTorchSupport?.() || false,
+      toggleTorch: () => this.toggleTorch?.(),
       onHandState: (fn) => {
         if (typeof fn !== 'function') return;
         this.handListeners.add(fn);

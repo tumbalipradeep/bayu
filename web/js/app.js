@@ -28,7 +28,7 @@ let panels = null;
 let wallpapers = null;
 let captures = null;
 
-const APP_VERSION = '0.9.0-stage-e';
+const APP_VERSION = '0.10.0-stage-f';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -869,7 +869,9 @@ async function init() {
     capturePhoto: () => captures?.capturePhoto(),
     toggleRecording: () => captures?.toggleRecording(),
     stopRecording: () => captures?.stopRecording(),
-    isRecording: () => captures?.isRecording()
+    isRecording: () => captures?.isRecording(),
+    getTorchSupport: () => camera.supportsTorch(),
+    toggleTorch: () => camera.setTorch(!camera.torch)
   });
   panels.setDevice(runtime.deviceKind, perfConfig(runtime.perfMode).maxPanels);
 

@@ -9,6 +9,7 @@ export class CameraManager {
     this.deviceId = null;
     this.mirrored = false;
     this.ready = false;
+    this.torch = false;
   }
 
   async listCameras() {
@@ -31,6 +32,7 @@ export class CameraManager {
     }
     this.video.srcObject = null;
     this.ready = false;
+    this.torch = false;
   }
 
   async start({ deviceKind, perfMode, facingPref }) {
@@ -112,5 +114,25 @@ export class CameraManager {
 
   getVideo() {
     return this.video;
+  }
+
+  getTrack() {
+    return this.stream?.getVideoTracks?.()[0] || null;
+  }
+
+  supportsTorch() {
+    try { return !!this.getTrack()?.getCapabilities?.().torch; } catch { return false; }
+  }
+
+  async setTorch(on) {
+    const track = this.getTrack();
+    try {
+      if (!track?.getCapabilities?.().torch) return false;
+      await track.applyConstraints({ advanced: [{ torch: !!on }] });
+      this.torch = !!on;
+    } catch {
+      this.torch = false;
+    }
+    return this.torch;
   }
 }

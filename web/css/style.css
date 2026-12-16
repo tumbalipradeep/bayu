@@ -877,3 +877,11 @@ kbd {
   touch-action: none;
   cursor: crosshair;
 }
+
+/* Clock compass */
+.clock-compass {
+  margin-top: 6px;
+  text-align: center;
+  font: 12px var(--mono);
+  color: #9fd6e4;
+}
