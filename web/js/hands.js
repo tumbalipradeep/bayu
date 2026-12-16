@@ -17,7 +17,7 @@ export class HandTracker {
     this.delegateReason = '';
     this.perfMode = 'lite';
     this.targetIntervalMs = 100;
-    this.numHands = 1;
+    this.numHands = 2;
     this.detectorWidth = 320;
     this.detectorHeight = 240;
     this.lastResult = null;
@@ -47,7 +47,8 @@ export class HandTracker {
   _applyPerfConfig() {
     const perf = perfConfig(this.perfMode);
     this.targetIntervalMs = 1000 / perf.inferenceFps;
-    this.numHands = this.perfMode === 'lite' ? 1 : 2;
+    // Always track both hands. Lite keeps the smaller input frame for speed.
+    this.numHands = 2;
     this.detectorWidth = this.perfMode === 'lite' ? 320 : 480;
     this.detectorHeight = this.perfMode === 'lite' ? 240 : 360;
   }

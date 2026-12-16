@@ -28,7 +28,7 @@ let panels = null;
 let wallpapers = null;
 let captures = null;
 
-const APP_VERSION = '0.10.0-stage-f';
+const APP_VERSION = '0.10.1-stage-f';
 
 const runtime = {
   deviceKind: 'laptop',
