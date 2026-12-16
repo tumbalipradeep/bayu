@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#0a0c10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Bayu">
+  <meta name="description" content="Bayu - a mixed-reality workspace you control with your hands.">
+  <title>Bayu</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="preload" href="css/style.css" as="style">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app" class="app" data-device="laptop" data-mode="high">
+    <!-- camera / world layer -->
+    <video id="camera" class="camera" playsinline muted autoplay></video>
+    <canvas id="world" class="world" aria-hidden="true"></canvas>
+    <canvas id="overlay" class="overlay" aria-hidden="true"></canvas>
+
+    <!-- 3D scene mount -->
+    <div id="scene-root" class="scene-root" aria-hidden="true"></div>
+
+    <!-- top HUD -->
+    <header class="hud">
+      <div class="brand">
+        <img src="assets/icons/logo-96.png" alt="" class="brand-mark" width="28" height="28">
+        <span class="brand-name">Bayu</span>
+        <span class="brand-tag" id="deviceTag">laptop</span>
+      </div>
+      <div class="hud-right">
+        <div class="status-pill" id="statusPill" title="System status">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">Starting…</span>
+        </div>
+        <button class="icon-btn" id="btnRecenter" type="button" aria-label="Recenter view" title="Recenter (R)">◎</button>
+        <button class="icon-btn" id="btnMenu" type="button" aria-label="Open menu" title="Menu (M)">☰</button>
+      </div>
+    </header>
+
+    <!-- debug overlay -->
+    <aside class="debug" id="debugOverlay" hidden>
+      <div class="debug-title">DEBUG</div>
+      <div id="debugText">fps: --</div>
+    </aside>
+
+    <!-- gesture indicator -->
+    <div class="gesture-indicator" id="gestureIndicator">
+      <span class="gi-dot" id="giDot"></span>
+      <span id="giText">Hand tracking: waiting for stage (b)</span>
+    </div>
+
+    <!-- center hint / onboarding anchor -->
+    <div class="center-hint" id="centerHint">
+      <img src="assets/icons/logo-96.png" alt="Bayu logo" class="hint-logo" width="72" height="72">
+      <h1>Bayu</h1>
+      <p class="hint-sub">A mixed-reality workspace you control with your hands.</p>
+      <p class="hint-detail" id="hintDetail">Allow camera access to begin.</p>
+      <button class="primary-btn" id="btnStart" type="button">Start camera</button>
+      <p class="hint-small">Works on phone &amp; laptop. No headset needed.</p>
+    </div>
+
+    <!-- settings / menu panel -->
+    <section class="menu" id="menuPanel" hidden aria-label="Menu" aria-modal="false">
+      <div class="menu-head">
+        <div>
+          <div class="menu-title">Bayu</div>
+          <div class="menu-sub">Workspace settings</div>
+        </div>
+        <button class="icon-btn" id="btnMenuClose" type="button" aria-label="Close menu">✕</button>
+      </div>
+
+      <div class="menu-body">
+        <div class="menu-section">
+          <div class="section-label">Device &amp; view</div>
+          <label class="field">
+            <span>Device profile</span>
+            <select id="setDevice">
+              <option value="auto">Auto (detect)</option>
+              <option value="phone">Phone</option>
+              <option value="laptop">Laptop</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Performance mode</span>
+            <select id="setPerf">
+              <option value="lite">Lite (recommended for phones)</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Camera</span>
+            <div class="field-row">
+              <select id="setCamera">
+                <option value="auto">Auto</option>
+              </select>
+              <button class="small-btn" id="btnApplyCamera" type="button">Apply</button>
+            </div>
+          </label>
+          <label class="field">
+            <span>Background</span>
+            <select id="setBackground">
+              <option value="camera">Camera passthrough</option>
+              <option value="space">Space</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="menu-section">
+          <div class="section-label">Controls</div>
+          <label class="toggle"><input type="checkbox" id="setLeftHand"><span>Left-hand mode</span></label>
+          <label class="toggle"><input type="checkbox" id="setSkeleton" checked><span>Show hand skeleton</span></label>
+          <label class="toggle"><input type="checkbox" id="setSound" checked><span>Sound effects</span></label>
+          <label class="toggle"><input type="checkbox" id="setDebug"><span>Debug overlay (FPS / inference / gesture)</span></label>
+        </div>
+
+        <div class="menu-section">
+          <div class="section-label">Weather (for Clock panel)</div>
+          <label class="field">
+            <span>City (used if location is denied)</span>
+            <div class="field-row">
+              <input id="setCity" type="text" placeholder="e.g. Helsinki" maxlength="60" autocomplete="off">
+              <button class="small-btn" id="btnSaveCity" type="button">Save</button>
+            </div>
+          </label>
+          <p class="field-note">Weather uses Open-Meteo geolocation. If you deny location, Bayu uses this city. No city is hardcoded.</p>
+        </div>
+
+        <div class="menu-section">
+          <div class="section-label">Workspace</div>
+          <div class="field-row wrap">
+            <button class="small-btn" id="btnRecenter2" type="button">Recenter</button>
+            <button class="small-btn" id="btnResetLayout" type="button">Reset layout</button>
+            <button class="small-btn" id="btnAbout" type="button">About / controls</button>
+          </div>
+          <p class="field-note" id="buildNote">Stage (a): camera + PWA shell. Hand tracking and panels arrive in next stages.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- about / controls sheet -->
+    <section class="about" id="aboutPanel" hidden aria-label="About Bayu">
+      <div class="menu-head">
+        <div>
+          <div class="menu-title">Controls</div>
+          <div class="menu-sub">Phone and laptop</div>
+        </div>
+        <button class="icon-btn" id="btnAboutClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="about-body">
+        <div class="about-col">
+          <h3>Phone</h3>
+          <ul>
+            <li>Use back camera (default) or front camera from Settings.</li>
+            <li>Move the phone to look around; panels stay anchored.</li>
+            <li>Touch works as a fallback for every action.</li>
+            <li>Hand gestures come in stage (b).</li>
+          </ul>
+        </div>
+        <div class="about-col">
+          <h3>Laptop</h3>
+          <ul>
+            <li>Webcam is mirrored so movement feels natural.</li>
+            <li>Drag to look around, scroll to zoom.</li>
+            <li><kbd>R</kbd> recenter, <kbd>M</kbd> menu, <kbd>H</kbd> skeleton, <kbd>S</kbd> screenshot.</li>
+            <li>Mouse/keyboard work as full fallback.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- desktop look hint -->
+    <div class="look-hint" id="lookHint" hidden>
+      Drag to look around · Scroll to zoom · R to recenter
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

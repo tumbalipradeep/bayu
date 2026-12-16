@@ -1,0 +1,16 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Node (not used now, but safe)
+node_modules/
+
+# Rust build outputs (keep prebuilt wasm in web/wasm)
+gestures/target/
+**/*.rs.bk
+
+# Logs
+*.log
+
+# Local scratch
+/tmp/
