@@ -5,7 +5,6 @@ const DEFAULTS = {
   deviceMode: 'auto',      // auto | phone | laptop
   perfMode: 'auto',        // auto | lite | high
   cameraFacing: 'auto',    // auto | environment | user | device:<id>
-  background: 'camera',    // camera | space
   leftHandMode: false,
   showSkeleton: true,
   sound: true,

@@ -811,4 +811,3 @@ export class AppDisc {
   }
 }
 
-export function getDiscApps() { return APPS.slice(); }

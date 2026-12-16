@@ -3,12 +3,11 @@
  * as a photo or a short silent video, with a Bayu watermark.
  */
 export class CaptureManager {
-  constructor({ getVideo, getWorldCanvas, getOverlayCanvas, getMirror, getDeviceKind, onToast }) {
+  constructor({ getVideo, getWorldCanvas, getOverlayCanvas, getMirror, onToast }) {
     this.getVideo = getVideo;
     this.getWorldCanvas = getWorldCanvas;
     this.getOverlayCanvas = getOverlayCanvas;
     this.getMirror = getMirror;
-    this.getDeviceKind = getDeviceKind;
     this.onToast = onToast;
     this.recorder = null;
     this.recordRaf = 0;

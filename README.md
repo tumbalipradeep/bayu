@@ -6,7 +6,7 @@
 
 **Bayu** is a browser mixed-reality workspace you control with your hands. It uses your camera for passthrough, tracks your hands, and puts floating panels in front of you — a "VR without VR" that runs on a phone or laptop with no extra hardware.
 
-> Status: **Stage (f) polish** (torch, focus sound, compass). Core must-haves are complete.
+> Status: **Feature-complete** through stage (f). All planned must-have features are implemented.
 
 ## Features (planned / in progress)
 

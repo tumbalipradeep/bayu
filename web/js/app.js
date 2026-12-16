@@ -1,12 +1,12 @@
 import { settings } from './storage.js';
-import { detectDeviceKind, resolvePerfMode, defaultFacing, describeDevice, perfConfig, hasMotionSensors } from './device.js';
+import { detectDeviceKind, resolvePerfMode, defaultFacing, describeDevice, perfConfig } from './device.js';
 import { CameraManager } from './camera.js';
 import { SceneView } from './scene.js';
 import { createUI } from './ui.js';
 import { registerServiceWorker } from './pwa.js';
 import { clamp } from './utils.js';
 import { HandTracker } from './hands.js';
-import { initGestureEngine, processFrame, resetGestureEngine } from './gestures.js';
+import { initGestureEngine, processFrame } from './gestures.js';
 import { OverlayRenderer } from './overlay.js';
 import { AppDisc } from './disc.js';
 import { PanelManager } from './panels.js';
@@ -28,7 +28,7 @@ let panels = null;
 let wallpapers = null;
 let captures = null;
 
-const APP_VERSION = '0.10.1-stage-f';
+const APP_VERSION = '0.10.2-stage-f';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -59,13 +59,11 @@ const runtime = {
   prevCursor: null,
   prevDetTs: 0,
   lastDetTs: 0,
-  detIntervalMs: 100,
   // open-palm hold tracking
   openPalmSince: 0,
   openPalmLastMs: 0,
   openPalmHeldMs: 0,
   lastDiscOpenMs: 0,
-  lastPointer: null,
   handState: null,
   everSawHand: false,
   tutorialShown: false,
@@ -93,7 +91,6 @@ function applyDeviceMode() {
   } else {
     scene.setMode({ deviceKind: runtime.deviceKind, perfMode: runtime.perfMode });
   }
-  scene.setBackground(settings.get('background'));
   applyStandMode(runtime.cameraInfo?.facingMode || runtime.cameraFacing);
 
   ui.setGestureStatus(stageAStatusText(), false);
@@ -134,7 +131,6 @@ async function ensureTracking() {
       const info = await tracker.init({ perfMode: runtime.perfMode });
       runtime.delegate = info.delegate;
       runtime.delegateReason = info.delegateReason || '';
-      runtime.detIntervalMs = 1000 / (info.inferenceFps || 10);
       runtime.trackingReady = true;
       runtime.trackingError = '';
       overlay.setPerfMode(runtime.perfMode);
@@ -328,10 +324,6 @@ function onSettingsChange(key, value) {
     return;
   }
 
-  if (key === 'background') {
-    scene?.setBackground(value);
-  }
-
   if (key === 'standMode') {
     applyStandMode(runtime.cameraInfo?.facingMode || settings.get('cameraFacing'));
     showToast(runtime.standModeActive ? 'Stand mode: on (panels fixed).' : 'Stand mode: off (motion look-around).');
@@ -342,17 +334,13 @@ function onSettingsChange(key, value) {
   }
 
   if (key === 'showSkeleton') {
-    // Stage (b) will use this. For now just reflect state.
-    showToast(value ? 'Hand skeleton will show when tracking is active.' : 'Hand skeleton hidden.');
+    showToast(value ? 'Hand skeleton shown.' : 'Hand skeleton hidden.');
   }
 
   if (key === 'leftHandMode') {
     showToast(value ? 'Left-hand mode enabled.' : 'Left-hand mode disabled.');
   }
 
-  if (key === 'sound') {
-    // Stage (d) will use this.
-  }
 }
 
 async function onApplyCamera() {
