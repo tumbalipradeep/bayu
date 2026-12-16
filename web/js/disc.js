@@ -97,8 +97,9 @@ function makeRingTexture({ size, radiusFrac, ticks, glyphs, color, seed, dotEver
 }
 
 export class AppDisc {
-  constructor({ onSelect, onClose, onRequestSettings }) {
+  constructor({ onSelect, onClose, onRequestSettings, onFeedback }) {
     this.onSelect = onSelect;
+    this.onFeedback = onFeedback;
     this.onClose = onClose;
     this.onRequestSettings = onRequestSettings;
 
@@ -120,6 +121,17 @@ export class AppDisc {
     this.hoverSince = 0;
     this.hoverSource = null;
     this.progress = 0;
+
+    this.deviceKind = 'laptop';
+    this.controlMode = 'point';
+    this.sensitivity = 'normal';
+    this.rotaryIndex = 0;
+    this.rotaryOffset = 0;
+    this.rotaryTarget = 0;
+    this.rotaryRefX = null;
+    this.pointerHistory = [];
+    this.sawOpenRelease = false;
+    this.openPalmProgress = 0;
 
     this.tip = null;
     this.trail = [];
@@ -189,7 +201,7 @@ export class AppDisc {
       `;
       el.addEventListener('click', (e) => { e.stopPropagation(); this.select(app.id); });
       el.addEventListener('pointerenter', () => {
-        if (!this.open || this.launching) return;
+        if (!this.open || this.launching || this.controlMode !== 'point') return;
         this.setHover(app.id, 'mouse');
       });
       this.itemsHost.appendChild(el);
@@ -257,6 +269,9 @@ export class AppDisc {
     this.hoverSource = null;
     this.progress = 0;
     this.lastPageMs = 0;
+    this.pointerHistory = [];
+    this.sawOpenRelease = false;
+    this.openPalmProgress = 0;
 
     clearTimeout(this._closeTimer);
     this.root.hidden = false;
@@ -291,7 +306,9 @@ export class AppDisc {
   layout() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const r = Math.max(90, Math.min(190, Math.min(vw, vh) * 0.28));
+    const base = this.deviceKind === 'phone' ? 0.34 : 0.28;
+    const maxR = this.deviceKind === 'phone' ? 220 : 200;
+    const r = Math.max(96, Math.min(maxR, Math.min(vw, vh) * base));
     const cx = clamp(this.center.x * vw, r + 12, vw - r - 12);
     const cy = clamp(this.center.y * vh, r + 12, vh - r - 44);
     this.r = r;
@@ -302,7 +319,7 @@ export class AppDisc {
     this.stage.style.width = `${r * 2}px`;
     this.stage.style.height = `${r * 2}px`;
 
-    this.itemSize = Math.round(clamp(r * 0.38, 48, 66));
+    this.itemSize = Math.round(clamp(r * 0.38, this.deviceKind === 'phone' ? 64 : 52, 78));
     const centerSize = Math.round(clamp(r * 0.5, 64, 82));
     this.centerBtn.style.width = `${centerSize}px`;
     this.centerBtn.style.height = `${centerSize}px`;
@@ -323,7 +340,8 @@ export class AppDisc {
       const app = this.pageApps[i];
       const it = this.itemsById[app.id];
       if (!it) continue;
-      const a = (-90 + i * step) * Math.PI / 180;
+      const offset = this.controlMode === 'rotary' ? this.rotaryOffset : 0;
+      const a = (-90 + i * step + offset) * Math.PI / 180;
       const x = this.r + Math.cos(a) * ringR;
       const y = this.r + Math.sin(a) * ringR;
       it.el.style.width = `${this.itemSize}px`;
@@ -340,14 +358,19 @@ export class AppDisc {
     for (const app of APPS) {
       const it = this.itemsById[app.id];
       it.el.hidden = !ids.has(app.id);
-      it.el.classList.remove('hover', 'launch');
+      it.el.classList.remove('hover', 'launch', 'selected');
     }
     this.hoverId = null;
     this.hoverSince = 0;
     this.hoverSource = null;
     this.progress = 0;
+    this.rotaryIndex = 0;
+    this.rotaryOffset = 0;
+    this.rotaryTarget = 0;
+    this.rotaryRefX = null;
     this.updateProgressUI();
     this.positionItems();
+    if (this.controlMode === 'rotary') this.updateRotaryClasses();
 
     this.dots.textContent = '';
     for (let i = 0; i < this.pages.length; i++) {
@@ -358,10 +381,19 @@ export class AppDisc {
     this.pageRow.hidden = this.pages.length < 2;
   }
 
-  changePage(dir) {
+  changePage(dir, fromRotary = false) {
     if (this.pages.length < 2) return;
     this.page = (this.page + dir + this.pages.length) % this.pages.length;
     this.renderPage();
+    if (fromRotary) {
+      const n = this.pageApps.length;
+      this.rotaryIndex = dir > 0 ? 0 : n - 1;
+      this.rotaryTarget = -(this.rotaryIndex * 360 / Math.max(1, n));
+      this.rotaryOffset = this.rotaryTarget;
+      this.rotaryRefX = null;
+      this.positionItems();
+      this.updateRotaryClasses();
+    }
   }
 
   setHover(id, source) {
@@ -378,9 +410,12 @@ export class AppDisc {
   }
 
   updateProgressUI() {
+    const activeId = this.controlMode === 'rotary'
+      ? this.pageApps[this.rotaryIndex]?.id
+      : this.hoverId;
     for (const id in this.itemsById) {
       const it = this.itemsById[id];
-      const p = id === this.hoverId ? this.progress : 0;
+      const p = id === activeId ? this.progress : 0;
       if (Math.abs(p - it.lastP) < 0.02) continue;
       it.lastP = p;
       it.circle.style.strokeDashoffset = String(TAU * 46 * (1 - p));
@@ -395,6 +430,7 @@ export class AppDisc {
       return;
     }
     this.launching = true;
+    this.onFeedback?.('select');
     it.el.classList.add('launch');
     this.burst(id, this.effects === 'high' ? 18 : 9);
     setTimeout(() => {
@@ -563,8 +599,30 @@ export class AppDisc {
     ctx.restore();
   }
 
+  configure(frame) {
+    const deviceKind = frame.deviceKind || this.deviceKind;
+    let changed = false;
+    if (deviceKind !== this.deviceKind) { this.deviceKind = deviceKind; changed = true; }
+    const mode = frame.control === 'rotary' || frame.control === 'point' ? frame.control : this.controlMode;
+    if (mode !== this.controlMode) {
+      this.controlMode = mode;
+      this.setHover(null);
+      this.rotaryIndex = 0;
+      this.rotaryOffset = 0;
+      this.rotaryTarget = 0;
+      this.rotaryRefX = null;
+      changed = true;
+    }
+    if (frame.sensitivity && frame.sensitivity !== this.sensitivity) this.sensitivity = frame.sensitivity;
+    if (changed && this.open) {
+      this.layout();
+      this.updateRotaryClasses();
+    }
+  }
+
   update(frame) {
     if (!this.open) return;
+    this.configure(frame);
     const now = performance.now();
 
     if (frame.effects !== undefined && (frame.effects !== this.effectsPref || frame.perfMode !== this.perfMode)) {
@@ -578,72 +636,163 @@ export class AppDisc {
       this.hide('no-hand');
       return;
     }
-
     if (frame.fistGesture) { this.hide('fist'); return; }
 
-    const tip = frame.indexTip;
-    if (tip) {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const px = clamp(tip.x, 0, 1) * vw;
-      const py = clamp(tip.y, 0, 1) * vh;
-      const dx = px - this.cx;
-      const dy = py - this.cy;
-      const dist = Math.hypot(dx, dy);
-      const ang = Math.atan2(dy, dx) * 180 / Math.PI;
-      this.debugAngle = ang;
-      this.debugDist = dist;
-      this.inDead = dist <= this.r * 0.16;
-
-      this.tip = { x: px - (this.cx - this.r), y: py - (this.cy - this.r) };
+    const pointer = frame.indexTip
+      ? { x: clamp(frame.indexTip.x, 0, 1) * window.innerWidth, y: clamp(frame.indexTip.y, 0, 1) * window.innerHeight }
+      : null;
+    if (pointer) {
+      this.tip = { x: pointer.x - (this.cx - this.r), y: pointer.y - (this.cy - this.r) };
       this.trail.push({ x: this.tip.x, y: this.tip.y, t: now });
       if (this.trail.length > 8) this.trail.shift();
-
-      this.trackSwipe(px, now);
-
-      if (dist > this.r * 0.16) {
-        const n = this.pageApps.length;
-        const step = 360 / n;
-        let best = 0;
-        let bestD = Infinity;
-        for (let i = 0; i < n; i++) {
-          const d = Math.abs(angDiffDeg(ang, -90 + i * step));
-          if (d < bestD) { bestD = d; best = i; }
-        }
-        const curIdx = this.pageApps.findIndex((a) => a.id === this.hoverId);
-        let chosen = best;
-        if (curIdx >= 0) {
-          const curD = Math.abs(angDiffDeg(ang, -90 + curIdx * step));
-          if (curD <= step / 2 + 8) chosen = curIdx;
-        }
-        this.setHover(this.pageApps[chosen].id, 'hand');
-      }
+      this.pointerHistory.push({ x: pointer.x, y: pointer.y, t: now });
+      while (this.pointerHistory.length && now - this.pointerHistory[0].t > 400) this.pointerHistory.shift();
+      if (this.controlMode === 'point') this.trackSwipe(pointer.x, now);
     } else {
       this.tip = null;
       this.inDead = false;
       this.debugAngle = null;
     }
 
-    if (this.hoverId && this.hoverSource === 'hand' && tip && !this.inDead) {
-      if (!this.hoverSince) this.hoverSince = now;
-      this.progress = clamp((now - this.hoverSince) / DWELL_MS, 0, 1);
-      if (this.progress >= 1) {
-        this.select(this.hoverId);
+    // Open-palm launch: armed only after the palm is released once, so opening the disc does not auto-launch.
+    if (!frame.openPalm) this.sawOpenRelease = true;
+    const held = frame.openPalmHeldMs || 0;
+    this.openPalmProgress = frame.openPalm ? clamp(held / 500, 0, 1) : 0;
+    if (frame.openPalm && this.sawOpenRelease && held >= 500 && !this.launching) {
+      this.launchSelected();
+      return;
+    }
+
+    if (this.controlMode === 'rotary') {
+      this.progress = this.openPalmProgress;
+      this.updateRotary(pointer);
+    } else {
+      this.updatePoint(pointer, now);
+    }
+    this.updateProgressUI();
+
+    if (frame.pinchStart && !this.launching) {
+      if (this.controlMode === 'rotary') {
+        this.launchSelected();
         return;
       }
+      const frozen = this.pointerAt(now - 150) || pointer;
+      const id = frozen ? this.iconAt(frozen.x, frozen.y) : this.hoverId;
+      if (id) { this.setHover(id, 'hand'); this.select(id); return; }
+    }
+
+    if (this.controlMode === 'point') {
+      if (frame.swipe === 'left') this.changePage(1);
+      else if (frame.swipe === 'right') this.changePage(-1);
+    }
+  }
+
+  launchSelected() {
+    const id = this.controlMode === 'rotary'
+      ? this.pageApps[this.rotaryIndex]?.id
+      : this.hoverId;
+    if (id) this.select(id);
+  }
+
+  pointerAt(t) {
+    let best = null;
+    for (const p of this.pointerHistory) if (p.t <= t) best = p;
+    return best || this.pointerHistory[0] || null;
+  }
+
+  iconAt(px, py) {
+    if (!this.pageApps.length) return null;
+    const ang = Math.atan2(py - this.cy, px - this.cx) * 180 / Math.PI;
+    const n = this.pageApps.length;
+    const step = 360 / n;
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < n; i++) {
+      const d = Math.abs(angDiffDeg(ang, -90 + i * step));
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return this.pageApps[best].id;
+  }
+
+  updatePoint(pointer, now) {
+    if (!pointer) { this.progress = 0; return; }
+    const dx = pointer.x - this.cx;
+    const dy = pointer.y - this.cy;
+    const dist = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    this.debugAngle = ang;
+    this.debugDist = dist;
+    this.inDead = dist <= this.r * 0.28;
+
+    if (!this.inDead) {
+      const n = this.pageApps.length;
+      const step = 360 / n;
+      let best = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < n; i++) {
+        const d = Math.abs(angDiffDeg(ang, -90 + i * step));
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      const curIdx = this.pageApps.findIndex((a) => a.id === this.hoverId);
+      let chosen = best;
+      if (curIdx >= 0) {
+        const curD = Math.abs(angDiffDeg(ang, -90 + curIdx * step));
+        if (curD <= step / 2 + 14) chosen = curIdx;
+      }
+      this.setHover(this.pageApps[chosen].id, 'hand');
+    }
+
+    if (this.hoverId && this.hoverSource === 'hand' && !this.inDead) {
+      if (!this.hoverSince) this.hoverSince = now;
+      this.progress = clamp((now - this.hoverSince) / DWELL_MS, 0, 1);
+      if (this.progress >= 1) { this.select(this.hoverId); return; }
     } else {
       this.progress = 0;
       if (!this.hoverId) this.hoverSince = 0;
     }
-    this.updateProgressUI();
+  }
 
-    if (frame.pinchStart && this.hoverId) {
-      this.select(this.hoverId);
-      return;
+  updateRotary(pointer) {
+    if (pointer) {
+      if (this.rotaryRefX === null) this.rotaryRefX = pointer.x;
+      const stepX = Math.max(36, window.innerWidth * 0.1);
+      const steps = Math.round((pointer.x - this.rotaryRefX) / stepX);
+      if (steps !== 0) {
+        this.rotaryRefX += steps * stepX;
+        this.rotate(steps);
+      }
     }
+    const delta = this.rotaryTarget - this.rotaryOffset;
+    if (Math.abs(delta) > 0.05) {
+      this.rotaryOffset += delta * 0.22;
+      this.positionItems();
+    } else if (this.rotaryOffset !== this.rotaryTarget) {
+      this.rotaryOffset = this.rotaryTarget;
+      this.positionItems();
+    }
+  }
 
-    if (frame.swipe === 'left') this.changePage(1);
-    else if (frame.swipe === 'right') this.changePage(-1);
+  rotate(steps) {
+    const n = this.pageApps.length;
+    if (!n) return;
+    let idx = this.rotaryIndex + steps;
+    let pageChanged = false;
+    if (idx >= n && this.pages.length > 1) { this.changePage(1, true); pageChanged = true; }
+    else if (idx < 0 && this.pages.length > 1) { this.changePage(-1, true); pageChanged = true; }
+    else idx = clamp(idx, 0, n - 1);
+    if (!pageChanged && idx !== this.rotaryIndex) {
+      this.rotaryIndex = idx;
+      this.rotaryTarget = -(idx * 360 / n);
+      this.onFeedback?.('tick');
+      this.updateRotaryClasses();
+    }
+  }
+
+  updateRotaryClasses() {
+    this.pageApps.forEach((app, i) => {
+      const it = this.itemsById[app.id];
+      if (it) it.el.classList.toggle('selected', this.controlMode === 'rotary' && i === this.rotaryIndex);
+    });
   }
 
   trackSwipe(px, now) {

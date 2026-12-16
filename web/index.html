@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="Bayu">
   <meta name="description" content="Bayu - a mixed-reality workspace you control with your hands.">
   <title>Bayu</title>
-  <meta name="app-version" content="0.6.0-stage-d">
+  <meta name="app-version" content="0.7.0-stage-d">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
@@ -110,11 +110,14 @@ inference: -- ms</div>
             </div>
           </label>
           <label class="field">
-            <span>Background</span>
-            <select id="setBackground">
-              <option value="camera">Camera passthrough</option>
-              <option value="space">Space</option>
-            </select>
+            <span>Wallpaper</span>
+            <div class="field-row">
+              <select id="setWallpaper">
+                <option value="camera">Camera passthrough</option>
+                <option value="space">Space</option>
+              </select>
+              <button class="small-btn" id="btnWallpaperManage" type="button">Manage</button>
+            </div>
           </label>
         </div>
 
@@ -124,6 +127,24 @@ inference: -- ms</div>
           <label class="toggle"><input type="checkbox" id="setSkeleton" checked><span>Show hand skeleton</span></label>
           <label class="toggle"><input type="checkbox" id="setSound" checked><span>Sound effects</span></label>
           <label class="toggle"><input type="checkbox" id="setDebug"><span>Debug overlay (FPS / inference / gesture)</span></label>
+          <label class="field" style="margin-top:10px;">
+            <span>Disc control</span>
+            <select id="setDiscControl">
+              <option value="auto">Auto (Rotary on phone)</option>
+              <option value="rotary">Rotary (spin to select)</option>
+              <option value="point">Point (aim at icon)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Gesture sensitivity</span>
+            <select id="setGestureSensitivity">
+              <option value="low">Low (strict)</option>
+              <option value="normal">Normal</option>
+              <option value="high">High (easy)</option>
+            </select>
+          </label>
+          <p class="field-note">Open-palm hold: High 300ms · Normal 500ms · Low 750ms. Rotary launches with a pinch or a second open-palm hold.</p>
+          <label class="toggle"><input type="checkbox" id="setHaptics"><span>Haptics (vibration)</span></label>
           <label class="field" style="margin-top:10px;">
             <span>Disc effects</span>
             <select id="setEffects">
@@ -160,6 +181,7 @@ inference: -- ms</div>
           <div class="field-row wrap">
             <button class="small-btn" id="btnRecenter2" type="button">Recenter</button>
             <button class="small-btn" id="btnResetLayout" type="button">Reset layout</button>
+            <button class="small-btn" id="btnPractice" type="button">Disc practice</button>
             <button class="small-btn" id="btnAbout" type="button">About / controls</button>
           </div>
           <p class="field-note" id="buildNote">Stage (d): floating panels. Media, Air Draw and Game arrive next.</p>

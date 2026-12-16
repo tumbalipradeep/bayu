@@ -1,6 +1,6 @@
 import { $, clamp } from './utils.js';
 
-export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, onApplyCamera, onSaveCity, onResetLayout, onAbout, onAboutClose }) {
+export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, onApplyCamera, onSaveCity, onResetLayout, onAbout, onAboutClose, onPractice }) {
   const el = {
     app: $('app'),
     start: $('btnStart'),
@@ -11,6 +11,7 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
     menuClose: $('btnMenuClose'),
     menuPanel: $('menuPanel'),
     about: $('btnAbout'),
+    practice: $('btnPractice'),
     aboutClose: $('btnAboutClose'),
     aboutPanel: $('aboutPanel'),
     statusDot: $('statusDot'),
@@ -28,13 +29,17 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
     setDevice: $('setDevice'),
     setPerf: $('setPerf'),
     setCamera: $('setCamera'),
-    setBackground: $('setBackground'),
+    setWallpaper: $('setWallpaper'),
+    wallpaperManage: $('btnWallpaperManage'),
     setLeftHand: $('setLeftHand'),
     setSkeleton: $('setSkeleton'),
     setSound: $('setSound'),
     setDebug: $('setDebug'),
     setEffects: $('setEffects'),
     setDiscDebug: $('setDiscDebug'),
+    setDiscControl: $('setDiscControl'),
+    setGestureSensitivity: $('setGestureSensitivity'),
+    setHaptics: $('setHaptics'),
     setStandMode: $('setStandMode'),
     setCity: $('setCity'),
     btnApplyCamera: $('btnApplyCamera'),
@@ -49,21 +54,26 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
   el.menu.addEventListener('click', () => onToggleMenu());
   el.menuClose.addEventListener('click', () => onToggleMenu(false));
   el.about.addEventListener('click', () => onAbout());
+  el.practice.addEventListener('click', () => onPractice?.());
   el.aboutClose.addEventListener('click', () => onAboutClose());
   el.btnApplyCamera.addEventListener('click', onApplyCamera);
   el.btnSaveCity.addEventListener('click', onSaveCity);
   el.btnResetLayout.addEventListener('click', onResetLayout);
+  el.wallpaper?.addEventListener('change', () => onSettingsChange('__wallpaper__', el.wallpaper.value));
+  el.wallpaperManage?.addEventListener('click', () => onSettingsChange('__wallpaperManage__', true));
 
   const settingsInputs = [
     ['setDevice', 'deviceMode'],
     ['setPerf', 'perfMode'],
-    ['setBackground', 'background'],
     ['setLeftHand', 'leftHandMode', 'checked'],
     ['setSkeleton', 'showSkeleton', 'checked'],
     ['setSound', 'sound', 'checked'],
     ['setDebug', 'debug', 'checked'],
     ['setEffects', 'effects'],
     ['setDiscDebug', 'discDebug', 'checked'],
+    ['setDiscControl', 'discControl'],
+    ['setGestureSensitivity', 'gestureSensitivity'],
+    ['setHaptics', 'haptics', 'checked'],
     ['setStandMode', 'standMode']
   ];
 
@@ -149,13 +159,15 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
     syncSettings(s) {
       el.setDevice.value = s.deviceMode;
       el.setPerf.value = s.perfMode;
-      el.setBackground.value = s.background;
       el.setLeftHand.checked = !!s.leftHandMode;
       el.setSkeleton.checked = !!s.showSkeleton;
       el.setSound.checked = !!s.sound;
       el.setDebug.checked = !!s.debug;
       el.setEffects.value = s.effects || 'auto';
       el.setDiscDebug.checked = !!s.discDebug;
+      el.setDiscControl.value = s.discControl || 'auto';
+      el.setGestureSensitivity.value = s.gestureSensitivity || 'normal';
+      el.setHaptics.checked = !!s.haptics;
       el.setStandMode.value = s.standMode || 'auto';
       el.setCity.value = s.weatherCity || '';
     },

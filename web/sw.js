@@ -1,6 +1,6 @@
 /* Bayu service worker - cache app shell for offline use.
    Update CACHE_NAME when shipping a new shell. */
-const CACHE_NAME = 'bayu-shell-v8';
+const CACHE_NAME = 'bayu-shell-v9';
 const SHELL = [
   './',
   './index.html',
@@ -19,6 +19,7 @@ const SHELL = [
   './js/scene.js',
   './js/storage.js',
   './js/ui.js',
+  './js/wallpapers.js',
   './js/utils.js',
   './assets/icons/favicon-32.png',
   './assets/icons/icon-64.png',

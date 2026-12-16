@@ -12,6 +12,15 @@ const DEFAULTS = {
   debug: false,
   effects: 'auto',       // auto | low | high
   discDebug: false,
+  discControl: 'auto',   // auto | rotary | point
+  gestureSensitivity: 'normal', // low | normal | high
+  haptics: true,
+  wallpaperPhone: 'camera',
+  wallpaperLaptop: 'camera',
+  wallDim: 20,
+  wallBlur: 0,
+  wallParallax: false,
+  cameraPip: false,
   weatherCity: '',
   hasOnboarded: false,
   standMode: 'auto',       // auto | on | off

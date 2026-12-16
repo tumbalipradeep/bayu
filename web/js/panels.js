@@ -377,19 +377,86 @@ const PANELS = {
     }
   },
 
+  practice: {
+    title: 'Disc practice', icon: '◎',
+    build(body, api) {
+      const state = document.createElement('div');
+      state.className = 'practice-state';
+      const canvas = document.createElement('canvas');
+      canvas.className = 'practice-canvas';
+      canvas.width = 260;
+      canvas.height = 160;
+      const tips = document.createElement('ul');
+      tips.className = 'practice-tips';
+      const hold = document.createElement('div');
+      hold.className = 'practice-hold';
+      const holdFill = document.createElement('div');
+      holdFill.className = 'practice-hold-fill';
+      hold.appendChild(holdFill);
+      body.append(state, canvas, hold, tips);
+
+      function paint(s) {
+        if (!s) { state.textContent = 'Waiting for hand tracking…'; return; }
+        const d = s.angleDeg;
+        const mode = s.control === 'rotary' ? 'Rotary' : 'Point';
+        const zone = !s.handCount ? 'out of frame' : s.tooFar ? 'too far' : s.tooClose ? 'too close' : 'good distance';
+        state.innerHTML = `<div><b>${mode}</b> · sensitivity <b>${s.sensitivity || 'normal'}</b></div>
+          <div>gesture: <b>${s.gesture || 'none'}</b> · hands: <b>${s.handCount}</b></div>
+          <div>angle: <b>${d == null ? 'n/a' : Math.round(d) + '°'}</b> · distance: <b>${zone}</b></div>
+          <div>open palm: <b>${s.openPalm ? 'yes' : 'no'}</b> · hold: <b>${Math.round(s.holdMs || 0)} ms</b></div>`;
+        const p = Math.min(1, (s.holdMs || 0) / Math.max(1, s.holdThresholdMs || 500));
+        holdFill.style.width = `${(s.openPalm ? p : 0) * 100}%`;
+
+        const list = [];
+        if (!s.handCount) list.push('Show your hand in frame · more light helps');
+        else if (s.tooFar) list.push('Move closer to the camera');
+        else if (s.tooClose) list.push('Move back a little');
+        if (s.handCount && !s.openPalm) list.push('Hold your palm flat toward the camera');
+        if (s.openPalm && p < 1) list.push(`Keep holding… ${Math.round(s.holdMs || 0)}/${s.holdThresholdMs} ms`);
+        if (s.openPalm && p >= 1) list.push('Open-palm hold ready');
+        if (s.control === 'rotary') list.push('Move left/right to spin · pinch to launch');
+        else list.push('Point at a wedge · pinch to confirm');
+        tips.innerHTML = list.map((t) => `<li>${t}</li>`).join('');
+
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width, h = canvas.height;
+        const cx = w / 2, cy = h / 2, r = Math.min(w, h) * 0.4;
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(94,224,255,0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+        const n = 8;
+        for (let i = 0; i < n; i++) {
+          const a = (-90 + i * 360 / n) * Math.PI / 180;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+          ctx.stroke();
+        }
+        if (d != null) {
+          const a = d * Math.PI / 180;
+          ctx.strokeStyle = 'rgba(120,255,170,0.95)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(120,255,170,1)';
+          ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(94,224,255,0.9)';
+        ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+      }
+
+      const initial = api.getHandState?.();
+      if (initial) paint(initial);
+      api.onHandState?.(paint);
+    }
+  },
+
   themes: {
     title: 'Themes', icon: '🎨',
     build(body, api) {
-      const bg = document.createElement('select');
-      bg.className = 'panel-select';
-      for (const [value, label] of [['camera', 'Camera passthrough'], ['space', 'Space']]) {
-        const o = document.createElement('option');
-        o.value = value; o.textContent = label;
-        bg.appendChild(o);
-      }
-      bg.value = settings.get('background');
-      bg.addEventListener('change', () => api.onChange?.('background', bg.value));
-
       const toggles = [
         ['showSkeleton', 'Show hand skeleton', !!settings.get('showSkeleton')],
         ['sound', 'Sound effects', !!settings.get('sound')],
@@ -409,12 +476,8 @@ const PANELS = {
         l.append(cb, span);
         wrap.appendChild(l);
       }
-      const field = document.createElement('label');
-      field.className = 'field';
-      const fl = document.createElement('span');
-      fl.textContent = 'Background';
-      field.append(fl, bg);
-      body.append(field, wrap);
+      body.append(wrap);
+      api.mountWallpaperUI?.();
     }
   },
 
@@ -452,7 +515,8 @@ export const PANEL_IDS = Object.keys(PANELS);
 export class PanelManager {
   constructor({
     container, onToast, onOpenSettings, onSettingChange,
-    getCameraInfo, onFlipCamera, onRecenter
+    getCameraInfo, onFlipCamera, onRecenter,
+    mountWallpaperUI, getHandState
   }) {
     this.container = container;
     this.onToast = onToast;
@@ -461,6 +525,9 @@ export class PanelManager {
     this.getCameraInfo = getCameraInfo;
     this.onFlipCamera = onFlipCamera;
     this.onRecenter = onRecenter;
+    this.mountWallpaperUI = mountWallpaperUI;
+    this.getHandState = getHandState;
+    this.handListeners = new Set();
 
     this.entries = new Map();
     this.zTop = 10;
@@ -559,6 +626,13 @@ export class PanelManager {
       getCameraInfo: () => this.getCameraInfo?.(),
       flipCamera: () => this.onFlipCamera?.(),
       recenter: () => this.onRecenter?.(),
+      mountWallpaperUI: () => this.mountWallpaperUI?.(bodyEl),
+      getHandState: () => this.getHandState?.(),
+      onHandState: (fn) => {
+        if (typeof fn !== 'function') return;
+        this.handListeners.add(fn);
+        entry.cleanups.push(() => this.handListeners.delete(fn));
+      },
       onClose: (fn) => { if (typeof fn === 'function') entry.cleanups.push(fn); }
     };
     try {
@@ -641,6 +715,13 @@ export class PanelManager {
     entry.el.style.left = `${cx}px`;
     entry.el.style.top = `${cy}px`;
     entry.el.style.transform = `translate(-50%, -50%) scale(${zoom})`;
+  }
+
+  updateHandState(state) {
+    if (!this.handListeners.size) return;
+    for (const fn of this.handListeners) {
+      try { fn(state); } catch {}
+    }
   }
 
   saveLayout() {

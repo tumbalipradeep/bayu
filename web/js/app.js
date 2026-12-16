@@ -10,6 +10,7 @@ import { initGestureEngine, processFrame, resetGestureEngine } from './gestures.
 import { OverlayRenderer } from './overlay.js';
 import { AppDisc } from './disc.js';
 import { PanelManager } from './panels.js';
+import { WallpaperManager } from './wallpapers.js';
 
 const app = document.getElementById('app');
 const video = document.getElementById('camera');
@@ -23,8 +24,9 @@ let scene = null;
 let ui = null;
 let disc = null;
 let panels = null;
+let wallpapers = null;
 
-const APP_VERSION = '0.6.0-stage-d';
+const APP_VERSION = '0.7.0-stage-d';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -56,6 +58,13 @@ const runtime = {
   prevDetTs: 0,
   lastDetTs: 0,
   detIntervalMs: 100,
+  // open-palm hold tracking
+  openPalmSince: 0,
+  openPalmLastMs: 0,
+  openPalmHeldMs: 0,
+  lastDiscOpenMs: 0,
+  lastPointer: null,
+  handState: null,
   // adaptive perf
   slowInferenceCount: 0,
   fastInferenceCount: 0,
@@ -212,6 +221,8 @@ async function startCamera(fromUserGesture = false, { facingOverride } = {}) {
     }
 
     panels?.setDevice(runtime.deviceKind, perfConfig(runtime.perfMode).maxPanels);
+    wallpapers?.setDevice(runtime.deviceKind, runtime.perfMode);
+    populateWallpaperSelect();
     panels?.restore();
 
     // Start hand tracking after camera is live (non-blocking for render loop).
@@ -289,6 +300,8 @@ async function flipCamera() {
 
 function onSettingsChange(key, value) {
   if (key === '__flipCamera__') { flipCamera(); return; }
+  if (key === '__wallpaper__') { wallpapers?.setSelection(value); return; }
+  if (key === '__wallpaperManage__') { onToggleMenu(false); panels?.open('themes'); return; }
   settings.set(key, value);
 
   if (key === 'deviceMode' || key === 'perfMode') {
@@ -398,6 +411,10 @@ function onVisibilityChange() {
   }
 }
 
+function gesturesHas(name) {
+  return !!(runtime.lastGesture?.gestures || []).includes(name);
+}
+
 function pickPrimaryHand(hands) {
   if (!hands || !hands.length) return null;
   const preferLeft = !!settings.get('leftHandMode');
@@ -412,6 +429,39 @@ function mapHandsForDisplay(rawHands, mirrored) {
     const landmarks = (h.landmarks || []).map(p => [mirrored ? (1 - p[0]) : p[0], p[1], p[2] || 0]);
     return { ...h, label, landmarks };
   });
+}
+
+function resolveDiscControl() {
+  const pref = settings.get('discControl') || 'auto';
+  if (pref === 'rotary' || pref === 'point') return pref;
+  return runtime.deviceKind === 'phone' ? 'rotary' : 'point';
+}
+
+function sensitivityConfig() {
+  const lvl = settings.get('gestureSensitivity') || 'normal';
+  if (lvl === 'high') return { level: 'high', holdMs: 300, cooldownMs: 500, minFingers: 2 };
+  if (lvl === 'low') return { level: 'low', holdMs: 750, cooldownMs: 1200, minFingers: 4 };
+  return { level: 'normal', holdMs: 500, cooldownMs: 800, minFingers: 3 };
+}
+
+function ptDist(a, b) {
+  return Math.hypot((a[0] || 0) - (b[0] || 0), (a[1] || 0) - (b[1] || 0));
+}
+
+function countExtendedFingers(lm) {
+  if (!lm || lm.length < 21) return 0;
+  const wrist = lm[0];
+  let n = 0;
+  for (const [tip, pip] of [[8, 6], [12, 10], [16, 14], [20, 18]]) {
+    if (ptDist(lm[tip], wrist) > ptDist(lm[pip], wrist) * 1.08) n++;
+  }
+  return n;
+}
+
+function steadyPointer(hand) {
+  const lm = hand?.landmarks;
+  if (!lm || lm.length < 9) return null;
+  return { x: (lm[8][0] + lm[5][0]) / 2, y: (lm[8][1] + lm[5][1]) / 2 };
 }
 
 function onTrackingResult(res) {
@@ -456,15 +506,58 @@ function onTrackingResult(res) {
     ui.setGestureStatus('No hand detected. Show your hand to the camera.', false);
   }
 
-  // Open-palm hold opens the app disc and locks it at the palm position.
-  if (g === 'open_palm_hold' && disc && !disc.open) {
-    const holder = runtime.lastHands.find(h => h.openPalm) || primary || runtime.lastHands[0];
-    const palm = holder?.palmCenter;
-    const at = palm && Number.isFinite(palm[0]) && Number.isFinite(palm[1])
-      ? { x: palm[0], y: palm[1] }
-      : { x: 0.5, y: 0.5 };
-    disc.show(at, holder?.label || null);
+  // Open-palm hold (JS thresholds, sensitivity-configurable) opens the disc.
+  const sens = sensitivityConfig();
+  const hands = runtime.lastHands || [];
+  let palmHand = null;
+  for (const h of hands) {
+    if (h.pinch || h.fist) continue;
+    const fingers = countExtendedFingers(h.landmarks);
+    if (h.openPalm || fingers >= sens.minFingers) { palmHand = h; break; }
   }
+  if (palmHand) {
+    if (!runtime.openPalmSince) runtime.openPalmSince = now;
+    runtime.openPalmLastMs = now;
+  } else if (runtime.openPalmSince && now - runtime.openPalmLastMs > 200) {
+    runtime.openPalmSince = 0;
+  }
+  runtime.openPalmHeldMs = palmHand && runtime.openPalmSince ? now - runtime.openPalmSince : 0;
+
+  if (!disc.open && runtime.openPalmHeldMs >= sens.holdMs && now - runtime.lastDiscOpenMs > sens.cooldownMs) {
+    const control = resolveDiscControl();
+    const palm = palmHand?.palmCenter;
+    const at = control === 'rotary'
+      ? { x: 0.5, y: 0.5 }
+      : {
+          x: palm ? clamp(palm[0], 0.18, 0.82) : 0.5,
+          y: palm ? clamp(palm[1], 0.22, 0.7) : 0.5
+        };
+    disc.show(at, palmHand?.label || null);
+    runtime.lastDiscOpenMs = now;
+  }
+
+  // Practice / tuning state for the Disc practice panel.
+  const steady = steadyPointer(palmHand || hands[0]);
+  const palmSize = palmHand?.palmSize || (palmHand?.landmarks ? ptDist(palmHand.landmarks[0], palmHand.landmarks[9]) : 0);
+  const handState = {
+    handCount: hands.length,
+    gesture: g,
+    openPalm: !!palmHand,
+    holdMs: runtime.openPalmHeldMs,
+    pinch: gesturesHas('pinch_start') || !!palmHand?.pinch,
+    pointer: steady,
+    angleDeg: steady ? Math.atan2(steady.y - 0.5, steady.x - 0.5) * 180 / Math.PI : null,
+    distNorm: steady ? Math.hypot(steady.x - 0.5, steady.y - 0.5) : null,
+    palmSize,
+    tooFar: !!palmHand && palmSize > 0 && palmSize < 0.07,
+    tooClose: !!palmHand && palmSize > 0.32,
+    trackingReady: runtime.trackingReady,
+    sensitivity: sens.level,
+    holdThresholdMs: sens.holdMs,
+    control: resolveDiscControl()
+  };
+  runtime.handState = handState;
+  panels?.updateHandState(handState);
 
   adaptivePerfCheck(runtime.inferenceMs);
 }
@@ -565,12 +658,17 @@ function renderOverlay(now) {
       pinch: !!primaryHand?.pinch,
       pinchStart: gestures.includes('pinch_start'),
       fistGesture: gestures.includes('fist_gesture'),
+      openPalm: runtime.openPalmHeldMs > 0,
+      openPalmHeldMs: runtime.openPalmHeldMs,
       handsPresent: hands.length > 0,
       trackingActive: runtime.trackingReady,
       swipe: gestures.includes('swipe_left') ? 'left' : gestures.includes('swipe_right') ? 'right' : null,
       debug: !!settings.get('discDebug'),
       effects: settings.get('effects'),
-      perfMode: runtime.perfMode
+      perfMode: runtime.perfMode,
+      control: resolveDiscControl(),
+      sensitivity: settings.get('gestureSensitivity') || 'normal',
+      deviceKind: runtime.deviceKind
     });
   }
 }
@@ -595,6 +693,7 @@ function frame(now) {
   runTracking(now);
   scene?.update(dt);
   scene?.render(now);
+  wallpapers?.update(dt, { yaw: scene?.yaw || 0, pitch: scene?.pitch || 0 });
   renderOverlay(now);
   if (settings.get('debug') && (!runtime._lastDebugPaint || now - runtime._lastDebugPaint > 250)) {
     runtime._lastDebugPaint = now;
@@ -647,6 +746,38 @@ function bindKeys() {
   });
 }
 
+async function populateWallpaperSelect() {
+  const sel = document.getElementById('setWallpaper');
+  if (sel && wallpapers) await wallpapers.fillSelect(sel);
+}
+
+let audioCtx = null;
+function playBlip(kind) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = audioCtx || new AC();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = kind === 'select' ? 680 : 460;
+    osc.connect(gain).connect(audioCtx.destination);
+    const t = audioCtx.currentTime;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(kind === 'select' ? 0.05 : 0.02, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'select' ? 0.18 : 0.08));
+    osc.start(t);
+    osc.stop(t + 0.2);
+  } catch {}
+}
+function onDiscFeedback(kind) {
+  if (settings.get('haptics') && navigator.vibrate) {
+    try { navigator.vibrate(kind === 'select' ? 18 : 8); } catch {}
+  }
+  if (settings.get('sound')) playBlip(kind);
+}
+
 async function init() {
   ui = createUI({
     onStart: () => startCamera(true),
@@ -657,7 +788,19 @@ async function init() {
     onSaveCity,
     onResetLayout,
     onAbout,
-    onAboutClose
+    onAboutClose,
+    onPractice: () => { onToggleMenu(false); panels?.open('practice'); }
+  });
+
+  wallpapers = new WallpaperManager({
+    root: document.getElementById('wallpaper'),
+    videoEl: document.getElementById('wallpaperVideo'),
+    fxCanvas: document.getElementById('wallpaperFx'),
+    dimEl: document.getElementById('wallpaperDim'),
+    pipCanvas: document.getElementById('cameraPip'),
+    getVideo: () => camera.getVideo(),
+    getScene: () => scene,
+    onToast: showToast
   });
 
   panels = new PanelManager({
@@ -667,7 +810,9 @@ async function init() {
     onSettingChange: onSettingsChange,
     getCameraInfo: () => runtime.cameraInfo,
     onFlipCamera: flipCamera,
-    onRecenter: () => { scene?.recenter(); showToast('Recentered.'); }
+    onRecenter: () => { scene?.recenter(); showToast('Recentered.'); },
+    getHandState: () => runtime.handState,
+    mountWallpaperUI: (container) => wallpapers?.buildUI(container, { onChanged: () => populateWallpaperSelect() })
   });
   panels.setDevice(runtime.deviceKind, perfConfig(runtime.perfMode).maxPanels);
 
@@ -677,12 +822,15 @@ async function init() {
       panels?.toggle(id);
     },
     onClose: () => {},
-    onRequestSettings: () => onToggleMenu(true)
+    onRequestSettings: () => onToggleMenu(true),
+    onFeedback: onDiscFeedback
   });
   document.getElementById('btnDisc')?.addEventListener('click', () => disc.toggle({ x: 0.5, y: 0.5 }));
 
   ui.syncSettings(settings.all());
   applyDeviceMode();
+  await wallpapers.init(runtime.deviceKind, runtime.perfMode);
+  await populateWallpaperSelect();
   ui.setDebugVisible(settings.get('debug'));
   ui.setStatus('Ready to start', 'warn');
   ui.setHintDetail(runtime.deviceKind === 'phone'

@@ -55,11 +55,11 @@ img { display: block; }
   background: #000;
 }
 .app[data-mirror="true"] .camera { transform: scaleX(-1); }
-.world { z-index: 1; pointer-events: none; }
-.scene-root { z-index: 2; }
+.world { z-index: 2; pointer-events: none; }
+.scene-root { z-index: 3; }
 .scene-root canvas { display: block; width: 100% !important; height: 100% !important; }
 .overlay {
-  z-index: 3;
+  z-index: 4;
   pointer-events: none;
 }
 
@@ -719,3 +719,96 @@ kbd {
   .clock-time { font-size: 36px; }
   .calc-key { min-height: 44px; }
 }
+
+/* Wallpapers */
+.wallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background-color: #05070c;
+  background-size: cover;
+  background-position: center;
+  transform: scale(1.02);
+  transition: filter 0.2s ease;
+  will-change: transform;
+}
+.wallpaper-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.wallpaper-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.wallpaper-dim {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0.2;
+  pointer-events: none;
+}
+.camera-pip {
+  position: absolute;
+  right: 14px;
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  width: min(28vw, 170px);
+  aspect-ratio: 16 / 10;
+  z-index: 6;
+  border-radius: 12px;
+  border: 1px solid rgba(94, 224, 255, 0.35);
+  background: #000;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+/* Wallpaper picker (Themes panel) */
+.wall-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wall-swatch {
+  position: relative;
+  aspect-ratio: 1 / 0.72;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background-size: cover;
+  background-position: center;
+  color: #fff;
+  font-size: 10px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 5px 6px;
+  overflow: hidden;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.wall-swatch.active { border-color: var(--acc); box-shadow: 0 0 0 2px rgba(94, 224, 255, 0.25); }
+.wall-swatch.camera { background: linear-gradient(135deg, #1a2a33, #05080c); }
+.wall-swatch.space { background: radial-gradient(circle at 30% 30%, #16304d, #05070d 70%); }
+.wall-swatch .wall-check { position: absolute; top: 4px; right: 5px; color: var(--acc); font-weight: 700; }
+.wall-saved { display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow: auto; }
+.wall-saved-row { display: flex; align-items: center; gap: 8px; }
+.wall-thumb { width: 38px; height: 28px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.12); background: #0b0e14; flex: 0 0 auto; }
+.wall-saved-name { flex: 1; min-width: 0; font-size: 12px; color: #d8e6ee; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wall-empty { font-size: 12px; color: var(--muted); }
+.wall-range { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.wall-range input[type="range"] { flex: 1; accent-color: var(--acc); }
+.wall-range output { min-width: 34px; text-align: right; font-family: var(--mono); color: #cfe9f0; }
+
+/* Disc rotary selection + practice */
+.app-disc.open .disc-item.selected {
+  transform: scale(1.22);
+  border-color: rgba(94, 224, 255, 0.92);
+  background: rgba(30, 48, 60, 0.98);
+  transition-delay: 0s;
+}
+.practice-state { font-size: 12px; line-height: 1.7; color: #cfe6ee; }
+.practice-state b { color: #eaf9ff; }
+.practice-canvas { width: 100%; height: auto; border-radius: 12px; background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(94, 224, 255, 0.15); }
+.practice-tips { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.65; color: var(--muted); }
+.practice-hold { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.practice-hold-fill { height: 100%; width: 0%; background: linear-gradient(90deg, rgba(94,224,255,0.4), var(--acc)); transition: width 0.08s linear; }

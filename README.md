@@ -112,6 +112,11 @@ After the first load, the app shell works offline (camera/hand tracking need the
 - Opening draws the circle, expands the rings, then staggers the icons in; closing reverses quickly
 - Cyan/white sparks, fingertip glow/trail, and a flare+pulse on launch (particles capped; pre-rendered ring textures; no blur in Low)
 - Touch/mouse fallback: click any icon; Settings opens the menu
+- **Rotary mode (default on phones):** the top icon is selected and shown large; move your hand left/right to spin one step (eased, with tick feedback). Pinch or a second open-palm hold (~0.5s) launches it.
+- **Point mode** (Settings → Disc control): steadier pointer (index tip + MCP), larger center dead zone, wider hysteresis, and the highlight is frozen from ~150ms before a pinch.
+- **Gesture sensitivity** (Settings): High = 300ms hold / 2 fingers, Normal = 500ms / 3, Low = 750ms / 4 (plus cooldowns).
+- **Disc practice** panel (Settings → Disc practice): live gesture, angle, hand distance (too far/close/out of frame), hold progress, and tips.
+- Haptics + soft tick/select sounds (Settings toggles).
 - Settings → **Disc effects** (Auto/Low/High) and **Disc debug** (wedge boundaries + angle)
 
 ### How to test stage (c)
@@ -130,6 +135,10 @@ After the first load, the app shell works offline (camera/hand tracking need the
 - Hand control: cursor highlights panel controls; **pinch** taps them (mouse/touch always works)
 - Weather uses Open-Meteo with geolocation, falling back to the city saved in Settings
 - Notes/To-do/Links persist in `localStorage`
+- **Wallpapers** (Themes panel or Settings → Wallpaper): Camera, Space, 8 original built-ins (gradients + 2 animated particle styles), and your own images/videos. Uploaded images are resized (max 1280px), compressed, and stored in IndexedDB; multiple wallpapers can be saved and deleted. Selection is per device (phone/laptop).
+- Dim and blur sliders (blur capped/off by default in Lite), optional parallax, optional camera picture-in-picture.
+- Video wallpapers are High mode only. "From room" captures a still from the camera.
+- The camera stream and hand tracking keep running behind the wallpaper.
 - Media player, Air Draw and the balloon game are the next slice
 
 ### How to test stage (d)
@@ -137,6 +146,8 @@ After the first load, the app shell works offline (camera/hand tracking need the
 **Laptop:** start camera → press `Space` → open Notes and Calculator. Type a note, reload the page, reopen Notes (text persists). Drag panels by their header. Pinch over a calculator key with your hand to press it. `Esc` closes the top panel.
 
 **Phone:** tap ◉ → open To-do, add a task, tap outside to close. Reopen To-do to confirm it persisted. Try Clock & Weather (allow location, or set a city in Settings). Pinch a panel control with your hand if tracking is available.
+
+**Wallpaper test:** Themes → pick a built-in, then Add photo (gallery), adjust Dim/Blur, enable Parallax and Camera PiP. Delete a saved wallpaper. Switch device profile (Phone/Laptop) and confirm the selection is remembered separately.
 
 ## Tech
 
