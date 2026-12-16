@@ -20,7 +20,7 @@ const overlay = new OverlayRenderer(overlayCanvas);
 let scene = null;
 let ui = null;
 
-const APP_VERSION = '0.2.0-stage-b';
+const APP_VERSION = '0.2.1-stage-b';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -343,14 +343,13 @@ function onAboutClose() {
 }
 
 function updateDebug(frameMs) {
-  if (!settings.get('debug')) return;
   const info = runtime.cameraInfo;
   const v = scene?.getDebugInfo();
   const g = runtime.lastGesture;
   const hands = (runtime.lastHands || []).map(h => `${h.label}${h.pinch?' pinch':''}${h.openPalm?' palm':''}${h.fist?' fist':''}`).join(', ') || 'none';
   const lines = [
-    `fps: ${runtime.fps.toFixed(0)}  frame: ${frameMs.toFixed(1)} ms`,
-    `device: ${runtime.deviceKind}  perf: ${runtime.perfMode}  v: ${APP_VERSION}`,
+    `v: ${APP_VERSION}  fps: ${runtime.fps.toFixed(0)}  frame: ${frameMs.toFixed(1)} ms`,
+    `device: ${runtime.deviceKind}  perf: ${runtime.perfMode}`,
     `camera: ${info ? `${info.facingMode}${info.mirrored ? ' mirrored' : ''} ${info.width}x${info.height}` : 'not started'}`,
     `motion: ${runtime.motionPermission} / ${v?.motion ? 'active' : 'idle'}  stand: ${runtime.standModeActive ? 'on' : 'off'}`,
     `view: yaw ${v?.yaw.toFixed(2)} pitch ${v?.pitch.toFixed(2)} zoom ${v?.zoom.toFixed(2)}`,
@@ -436,14 +435,16 @@ function frame(now) {
   const dt = clamp(now - runtime.lastFrame, 1, 50);
   runtime.lastFrame = now;
 
-  // FPS
+  // FPS / frame timing
+  runtime.frameMs = dt;
   runtime.fpsAccum += dt;
   runtime.fpsCount += 1;
   if (now - runtime.fpsLast >= 500) {
     runtime.fps = (runtime.fpsCount * 1000) / (now - runtime.fpsLast);
+    runtime.avgFrameMs = runtime.fpsAccum / Math.max(1, runtime.fpsCount);
+    runtime.fpsAccum = 0;
     runtime.fpsCount = 0;
     runtime.fpsLast = now;
-    updateDebug(runtime.fpsAccum / Math.max(1, runtime.fpsCount || 1));
   }
 
   // Camera renders every frame; detection is internally throttled.
@@ -451,6 +452,10 @@ function frame(now) {
   scene?.update(dt);
   scene?.render(now);
   renderOverlay();
+  if (settings.get('debug') && (!runtime._lastDebugPaint || now - runtime._lastDebugPaint > 250)) {
+    runtime._lastDebugPaint = now;
+    updateDebug(runtime.avgFrameMs || runtime.frameMs || dt);
+  }
   requestAnimationFrame(frame);
 }
 
