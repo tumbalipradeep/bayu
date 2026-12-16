@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#0a0c10">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Bayu">
   <meta name="description" content="Bayu - a mixed-reality workspace you control with your hands.">
   <title>Bayu</title>
-  <meta name="app-version" content="0.7.0-stage-d">
+  <meta name="app-version" content="0.7.1-stage-d">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
@@ -20,6 +21,12 @@
   <div id="app" class="app" data-device="laptop" data-mode="high">
     <!-- camera / world layer -->
     <video id="camera" class="camera" playsinline muted autoplay></video>
+    <div id="wallpaper" class="wallpaper" hidden aria-hidden="true">
+      <video id="wallpaperVideo" class="wallpaper-video" playsinline muted loop hidden></video>
+      <canvas id="wallpaperFx" class="wallpaper-fx"></canvas>
+      <div id="wallpaperDim" class="wallpaper-dim"></div>
+    </div>
+    <canvas id="cameraPip" class="camera-pip" hidden aria-hidden="true"></canvas>
     <canvas id="world" class="world" aria-hidden="true"></canvas>
     <canvas id="overlay" class="overlay" aria-hidden="true"></canvas>
 
@@ -28,6 +35,13 @@
 
     <!-- floating panels -->
     <div id="panels" class="panels"></div>
+
+    <!-- startup / runtime error panel -->
+    <div id="fatalError" class="fatal-error" hidden role="alert">
+      <div class="fatal-title" id="fatalTitle">Startup error</div>
+      <pre class="fatal-detail" id="fatalDetail"></pre>
+      <button class="small-btn" id="fatalClose" type="button">Dismiss</button>
+    </div>
 
     <!-- top HUD -->
     <header class="hud">
@@ -182,8 +196,10 @@ inference: -- ms</div>
             <button class="small-btn" id="btnRecenter2" type="button">Recenter</button>
             <button class="small-btn" id="btnResetLayout" type="button">Reset layout</button>
             <button class="small-btn" id="btnPractice" type="button">Disc practice</button>
+            <button class="small-btn" id="btnSelfTest" type="button">Self-test</button>
             <button class="small-btn" id="btnAbout" type="button">About / controls</button>
           </div>
+          <pre class="selftest-out" id="selfTestOut" hidden></pre>
           <p class="field-note" id="buildNote">Stage (d): floating panels. Media, Air Draw and Game arrive next.</p>
         </div>
       </div>
@@ -226,6 +242,48 @@ inference: -- ms</div>
     </div>
   </div>
 
+  <script>
+    (function () {
+      var booted = false;
+      window.__bayuBooted = false;
+      function panel() {
+        var box = document.getElementById('fatalError');
+        var title = document.getElementById('fatalTitle');
+        var detail = document.getElementById('fatalDetail');
+        var close = document.getElementById('fatalClose');
+        if (box && close && !close.__wired) {
+          close.__wired = true;
+          close.addEventListener('click', function () { box.hidden = true; });
+        }
+        return { box: box, title: title, detail: detail };
+      }
+      function show(title, detail) {
+        var p = panel();
+        if (!p.box) return;
+        p.title.textContent = title || 'Startup error';
+        p.detail.textContent = String(detail || 'Unknown error');
+        p.box.hidden = false;
+      }
+      window.__bayuShowError = show;
+      window.addEventListener('error', function (e) {
+        if (e && e.target && e.target.tagName) {
+          if (e.target.tagName === 'SCRIPT') show('Script failed to load', e.target.src || 'unknown script');
+          return;
+        }
+        var where = e && e.filename ? '\n' + e.filename + ':' + (e.lineno || 0) + ':' + (e.colno || 0) : '';
+        show('Runtime error', (e && e.message ? e.message : 'Script error') + where);
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e && e.reason;
+        show('Unhandled error', (r && (r.stack || r.message)) || String(r));
+      });
+      setTimeout(function () {
+        if (!window.__bayuBooted) {
+          show('Bayu did not finish starting', 'A file may be missing from the deployment (JS module, wasm, or MediaPipe assets). Check the browser console/network tab, then run Settings > Self-test.');
+        }
+      }, 8000);
+    })();
+  </script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

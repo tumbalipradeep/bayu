@@ -149,6 +149,12 @@ After the first load, the app shell works offline (camera/hand tracking need the
 
 **Wallpaper test:** Themes → pick a built-in, then Add photo (gallery), adjust Dim/Blur, enable Parallax and Camera PiP. Delete a saved wallpaper. Switch device profile (Phone/Laptop) and confirm the selection is remembered separately.
 
+## Troubleshooting
+
+- A red startup panel appears on screen if a module fails to load or the app does not finish booting; it includes the failing file/URL.
+- Settings → **Self-test** reports: service worker cache/control, WASM engine, MediaPipe model, delegate (GPU/CPU), camera, and first hand detection.
+- If the wasm engine is missing, re-run `wasm-pack build --target web --out-dir ../web/wasm --release` in `gestures/` and make sure `web/wasm/` is committed (delete the generated `web/wasm/.gitignore`, which otherwise excludes it from git).
+
 ## Tech
 
 - UI: HTML + CSS + vanilla JS (ES modules)

@@ -3,7 +3,7 @@ export function registerServiceWorker() {
   // Only register when served over http(s) (not file://)
   if (!location.protocol.startsWith('http')) return;
 
-  window.addEventListener('load', async () => {
+  const start = async () => {
     try {
       const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
       // If a new SW is found, activate it on next load; no aggressive skipWaiting to avoid surprises.
@@ -17,5 +17,8 @@ export function registerServiceWorker() {
     } catch (err) {
       console.warn('Bayu SW registration failed:', err);
     }
-  });
+  };
+  // init() can finish after the load event (async setup), so register now if already loaded.
+  if (document.readyState === 'complete') start();
+  else window.addEventListener('load', start, { once: true });
 }

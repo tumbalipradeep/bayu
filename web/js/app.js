@@ -26,7 +26,7 @@ let disc = null;
 let panels = null;
 let wallpapers = null;
 
-const APP_VERSION = '0.7.0-stage-d';
+const APP_VERSION = '0.7.1-stage-d';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -65,6 +65,7 @@ const runtime = {
   lastDiscOpenMs: 0,
   lastPointer: null,
   handState: null,
+  everSawHand: false,
   // adaptive perf
   slowInferenceCount: 0,
   fastInferenceCount: 0,
@@ -146,6 +147,7 @@ async function ensureTracking() {
       runtime.trackingError = String(err?.message || err);
       ui.setGestureStatus('Hand tracking unavailable (camera still works).', false);
       showToast('Hand tracking failed to load. Touch/mouse still work.');
+      window.__bayuShowError?.('Hand tracking failed to initialize', `${err?.stack || err}\n\nCheck Settings > Self-test and the network tab (MediaPipe assets under web/assets/mediapipe/).`);
     }
   })();
   return runtime._trackingInit;
@@ -493,6 +495,7 @@ function onTrackingResult(res) {
   runtime.lastDetTs = now;
 
   runtime.lastHands = merged;
+  if (merged.length) runtime.everSawHand = true;
   runtime.lastGestures = out.gestures || [];
   runtime.gestureEngine = out.engine || runtime.gestureEngine;
   const primary = pickPrimaryHand(runtime.lastHands);
@@ -601,14 +604,13 @@ function adaptivePerfCheck(inferenceMs) {
     runtime.adaptLevel++;
     runtime.slowInferenceCount = 0;
     if (runtime.adaptLevel === 1) {
-      tracker.setDetectorSize(256, 192);
-      runtime.adapted = true;
-      showToast('Performance adapted: smaller detection frame.');
-    } else if (runtime.adaptLevel === 2) {
-      // lower rate by increasing interval
       tracker.targetIntervalMs = Math.max(tracker.targetIntervalMs, 125); // ~8fps
       runtime.adapted = true;
       showToast('Performance adapted: lower detection rate.');
+    } else if (runtime.adaptLevel === 2) {
+      tracker.targetIntervalMs = Math.max(tracker.targetIntervalMs, 165); // ~6fps
+      runtime.adapted = true;
+      showToast('Performance adapted: reduced detection rate.');
     }
   }
 }
@@ -778,6 +780,41 @@ function onDiscFeedback(kind) {
   if (settings.get('sound')) playBlip(kind);
 }
 
+async function runSelfTest() {
+  const out = document.getElementById('selfTestOut');
+  const lines = [];
+  const add = (name, ok, detail = '') => {
+    lines.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` - ${detail}` : ''}`);
+    return ok;
+  };
+
+  let cacheName = '';
+  try {
+    const swText = await fetch('./sw.js', { cache: 'no-store' }).then((r) => r.text());
+    const m = swText.match(/CACHE_NAME\s*=\s*'([^']+)'/);
+    cacheName = m ? m[1] : '';
+    const keys = await caches.keys();
+    const ok = !!cacheName && keys.includes(cacheName);
+    add('Service worker cache', ok, ok ? `${cacheName} active` : `expected ${cacheName || '?'}, found ${keys.join(', ') || 'none'} (reload after first install?)`);
+    add('Service worker controls page', !!navigator.serviceWorker?.controller, navigator.serviceWorker?.controller ? 'yes' : 'no controller yet');
+  } catch (err) {
+    add('Service worker cache', false, err?.message || String(err));
+  }
+
+  add('WASM gesture engine', runtime.gestureEngine === 'wasm', runtime.gestureEngine);
+  add('MediaPipe model loaded', runtime.trackingReady, runtime.trackingReady ? 'tracker ready' : (runtime.trackingError || 'not initialized'));
+  add('Delegate in use', runtime.delegate === 'GPU' || runtime.delegate === 'CPU', `${runtime.delegate}${runtime.delegateReason ? ` (${runtime.delegateReason.slice(0, 90)})` : ''}`);
+  const v = camera.getVideo();
+  add('Camera running', !!runtime.started && !!v && v.readyState >= 2, runtime.cameraInfo ? `${runtime.cameraInfo.facingMode} ${runtime.cameraInfo.width}x${runtime.cameraInfo.height}` : 'not started');
+  add('First hand detection', !!runtime.everSawHand, runtime.everSawHand ? 'yes' : 'no hand seen yet');
+
+  if (out) {
+    out.textContent = `Bayu ${APP_VERSION}\n` + lines.join('\n');
+    out.hidden = false;
+  }
+  return lines;
+}
+
 async function init() {
   ui = createUI({
     onStart: () => startCamera(true),
@@ -826,6 +863,7 @@ async function init() {
     onFeedback: onDiscFeedback
   });
   document.getElementById('btnDisc')?.addEventListener('click', () => disc.toggle({ x: 0.5, y: 0.5 }));
+  document.getElementById('btnSelfTest')?.addEventListener('click', () => { runSelfTest(); });
 
   ui.syncSettings(settings.all());
   applyDeviceMode();
@@ -861,6 +899,10 @@ async function init() {
   bindKeys();
   registerServiceWorker();
   requestAnimationFrame(frame);
+  window.__bayuBooted = true;
 }
 
-init();
+init().catch((err) => {
+  console.error('Bayu startup failed', err);
+  window.__bayuShowError?.('Startup error', err?.stack || String(err));
+});

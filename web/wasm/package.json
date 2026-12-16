@@ -1,0 +1,17 @@
+{
+  "name": "bayu-gestures",
+  "type": "module",
+  "description": "Hand gesture engine for Bayu (WASM)",
+  "version": "0.1.0",
+  "license": "MIT",
+  "files": [
+    "bayu_gestures_bg.wasm",
+    "bayu_gestures.js",
+    "bayu_gestures.d.ts"
+  ],
+  "main": "bayu_gestures.js",
+  "types": "bayu_gestures.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}
