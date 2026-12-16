@@ -216,7 +216,6 @@ export class SceneView {
       this._renderVignette(ctx, w, h);
     }
 
-    this._renderAnchor(ctx, w, h);
   }
 
   _renderSpace(ctx, w, h, time) {
@@ -259,81 +258,6 @@ export class SceneView {
     g.addColorStop(1, 'rgba(0,0,0,0.35)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-  }
-
-  _renderAnchor(ctx, w, h) {
-    // Placeholder "floating panel" anchor that responds to look/zoom.
-    // Real panels arrive in stage (c). This proves the scene layer & motion/look plumbing.
-    const cx = w / 2 + this.yaw * w * 0.35;
-    const cy = h / 2 + this.pitch * h * 0.45;
-    const pw = Math.min(440, w * 0.86) * this.zoom;
-    const ph = Math.max(210, pw * 0.62);
-    const r = 20;
-    const x = cx - pw / 2;
-    const y = cy - ph / 2;
-    const pad = Math.max(16, pw * 0.055);
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = 30;
-    ctx.shadowOffsetY = 16;
-    roundRect(ctx, x, y, pw, ph, r);
-    ctx.fillStyle = 'rgba(16, 20, 28, 0.42)';
-    ctx.fill();
-    ctx.restore();
-
-    roundRect(ctx, x, y, pw, ph, r);
-    ctx.strokeStyle = 'rgba(94,224,255,0.28)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // header line
-    ctx.fillStyle = 'rgba(94,224,255,0.08)';
-    roundRect(ctx, x, y, pw, 46, [r, r, 0, 0]);
-    ctx.fill();
-    ctx.fillStyle = '#9edff0';
-    ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-    ctx.fillText('BAYU WORKSPACE', x + pad, y + 28);
-
-    // body
-    const titleSize = Math.max(16, Math.min(24, pw * 0.058));
-    const bodySize = Math.max(12, Math.min(15, pw * 0.036));
-    const lineH = Math.max(20, bodySize * 1.65);
-    const maxW = pw - pad * 2;
-
-    ctx.fillStyle = 'rgba(244,247,251,0.92)';
-    ctx.font = `700 ${titleSize}px system-ui, -apple-system, sans-serif`;
-    const titleY = y + 84;
-    wrapText(ctx, 'Hand tracking is live (stage b)', x + pad, titleY, maxW, titleSize * 1.25);
-
-    ctx.fillStyle = 'rgba(180,192,210,0.95)';
-    ctx.font = `400 ${bodySize}px system-ui, -apple-system, sans-serif`;
-    const lines = [
-      'Camera shell + hand tracking are active.',
-      'Show your hand: point, pinch, open palm, fist.',
-      'Floating panels and the app disc arrive next.'
-    ];
-    let yy = titleY + titleSize * 1.35 + 18;
-    for (const line of lines) {
-      yy = wrapText(ctx, line, x + pad, yy, maxW, lineH);
-    }
-
-    // accent chip
-    const chip = 'Stage (b)';
-    ctx.font = '700 12px system-ui, -apple-system, sans-serif';
-    const tw = Math.min(ctx.measureText(chip).width, pw - 40);
-    const chipW = tw + 20;
-    const cxp = x + pw - chipW - 14;
-    const cyp = y + 11;
-    roundRect(ctx, cxp, cyp, chipW, 24, 999);
-    ctx.fillStyle = 'rgba(94,224,255,0.14)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(94,224,255,0.35)';
-    ctx.stroke();
-    ctx.fillStyle = '#8fe8fb';
-    ctx.fillText(chip, cxp + 10, cyp + 16);
-
-    ctx.restore();
   }
 
   getDebugInfo() {

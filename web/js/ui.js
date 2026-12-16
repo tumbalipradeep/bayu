@@ -121,6 +121,10 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
       el.aboutPanel.hidden = !open;
     },
 
+    isAboutOpen() {
+      return !el.aboutPanel.hidden;
+    },
+
     setLookHintVisible(visible) {
       el.lookHint.hidden = !visible;
     },

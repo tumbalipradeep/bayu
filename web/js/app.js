@@ -9,6 +9,7 @@ import { HandTracker } from './hands.js';
 import { initGestureEngine, processFrame, resetGestureEngine } from './gestures.js';
 import { OverlayRenderer } from './overlay.js';
 import { AppDisc } from './disc.js';
+import { PanelManager } from './panels.js';
 
 const app = document.getElementById('app');
 const video = document.getElementById('camera');
@@ -21,8 +22,9 @@ const overlay = new OverlayRenderer(overlayCanvas);
 let scene = null;
 let ui = null;
 let disc = null;
+let panels = null;
 
-const APP_VERSION = '0.4.0-stage-c';
+const APP_VERSION = '0.5.0-stage-d';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -209,6 +211,9 @@ async function startCamera(fromUserGesture = false, { facingOverride } = {}) {
       showToast('Front camera: stand mode on (panels fixed). Change in Settings.');
     }
 
+    panels?.setDevice(runtime.deviceKind, perfConfig(runtime.perfMode).maxPanels);
+    panels?.restore();
+
     // Start hand tracking after camera is live (non-blocking for render loop).
     ensureTracking();
   } catch (err) {
@@ -291,6 +296,7 @@ function onSettingsChange(key, value) {
     ui.syncSettings(settings.all());
     tracker.setPerfMode?.(runtime.perfMode);
     overlay?.setPerfMode?.(runtime.perfMode);
+    panels?.setDevice(runtime.deviceKind, perfConfig(runtime.perfMode).maxPanels);
     if (runtime.started) {
       showToast('Applying mode change…');
       startCamera(false);
@@ -523,12 +529,27 @@ function renderOverlay(now) {
     gesture: runtime.lastGesture?.primary || null
   });
 
+  const g = runtime.lastGesture;
+  const gestures = g?.gestures || [];
+  const primaryHand = (runtime.lastHands || [])[0];
+  const cursorNorm = interp.cursor ? { x: interp.cursor[0], y: interp.cursor[1] } : null;
+
+  if (panels) {
+    panels.update({
+      yaw: scene?.yaw ?? 0,
+      pitch: scene?.pitch ?? 0,
+      zoom: scene?.zoom ?? 1,
+      w: window.innerWidth,
+      h: window.innerHeight
+    });
+    if (!disc?.open) {
+      panels.handFrame({ cursor: cursorNorm, pinchStart: gestures.includes('pinch_start') });
+    }
+  }
+
   if (disc) {
-    const g = runtime.lastGesture;
-    const gestures = g?.gestures || [];
-    const primaryHand = (runtime.lastHands || [])[0];
     disc.update({
-      cursor: interp.cursor ? { x: interp.cursor[0], y: interp.cursor[1] } : null,
+      cursor: cursorNorm,
       pinch: !!primaryHand?.pinch,
       pinchStart: gestures.includes('pinch_start'),
       fistGesture: gestures.includes('fist_gesture')
@@ -599,9 +620,11 @@ function bindKeys() {
       disc?.toggle({ x: 0.5, y: 0.5 });
     }
     if (k === 'escape') {
+      const hadOverlay = disc?.open || ui.isMenuOpen() || ui.isAboutOpen?.();
       disc?.hide('escape');
       ui.setMenuOpen(false);
       ui.setAboutOpen(false);
+      if (!hadOverlay) panels?.closeTop();
     }
   });
 }
@@ -619,11 +642,21 @@ async function init() {
     onAboutClose
   });
 
+  panels = new PanelManager({
+    container: document.getElementById('panels'),
+    onToast: showToast,
+    onOpenSettings: () => onToggleMenu(true),
+    onSettingChange: onSettingsChange,
+    getCameraInfo: () => runtime.cameraInfo,
+    onFlipCamera: flipCamera,
+    onRecenter: () => { scene?.recenter(); showToast('Recentered.'); }
+  });
+  panels.setDevice(runtime.deviceKind, perfConfig(runtime.perfMode).maxPanels);
+
   disc = new AppDisc({
     onSelect: (id) => {
       if (id === 'settings') return;
-      const label = id.charAt(0).toUpperCase() + id.slice(1);
-      showToast(`${label} panel arrives in stage (d).`);
+      panels?.toggle(id);
     },
     onClose: () => {},
     onRequestSettings: () => onToggleMenu(true)

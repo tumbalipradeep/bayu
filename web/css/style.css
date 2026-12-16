@@ -452,3 +452,204 @@ kbd {
   .disc-center { width: 68px; height: 68px; }
   .disc-label { font-size: 8px; }
 }
+
+/* Floating panels */
+.panels {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+}
+.panel {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(64vh, 540px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(16, 20, 28, 0.86);
+  border: 1px solid rgba(94, 224, 255, 0.22);
+  border-radius: 18px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  pointer-events: auto;
+  overflow: hidden;
+  transform-origin: center center;
+  will-change: transform, left, top;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  background: rgba(22, 28, 38, 0.92);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: grab;
+  touch-action: none;
+}
+.panel-head:active { cursor: grabbing; }
+.panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.panel-icon { color: var(--acc); font-size: 15px; }
+.panel-actions { display: inline-flex; gap: 6px; }
+.mini-btn {
+  width: 30px;
+  height: 30px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1;
+}
+.mini-btn:hover { border-color: rgba(94, 224, 255, 0.4); background: rgba(94, 224, 255, 0.08); }
+.panel-body {
+  padding: 14px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  -webkit-overflow-scrolling: touch;
+}
+.panel-row { display: flex; align-items: center; gap: 8px; }
+.panel-row.wrap { flex-wrap: wrap; }
+.panel-row input:not([type="checkbox"]),
+.panel-select,
+.panel-text {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--ink);
+  font-size: 14px;
+  outline: none;
+}
+.panel-row input:focus, .panel-select:focus, .panel-text:focus { border-color: rgba(94, 224, 255, 0.5); }
+.panel-text {
+  width: 100%;
+  min-height: 220px;
+  resize: vertical;
+  line-height: 1.5;
+  font-family: var(--font);
+}
+.panel-select { width: 100%; }
+.panel-stack { display: flex; flex-direction: column; gap: 10px; }
+.panel-info { font: 12px/1.6 var(--mono); color: #b9d9e3; word-break: break-word; }
+
+/* To-do */
+.todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.todo-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.todo-item input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--acc); flex: 0 0 auto; }
+.todo-item span { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.todo-item span.done { color: #7d8a9e; text-decoration: line-through; }
+.todo-empty { color: var(--muted); font-size: 13px; padding: 6px 2px; }
+
+/* Pomodoro */
+.pomo-time { font: 700 46px/1.1 var(--mono); text-align: center; letter-spacing: 0.04em; color: #eaf9ff; }
+.pomo-bar { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.pomo-fill { height: 100%; width: 0%; background: linear-gradient(90deg, rgba(94,224,255,0.5), var(--acc)); transition: width .25s linear; }
+.pomo-bar + .panel-row, .pomo-time + .pomo-bar { margin-top: 2px; }
+.small-btn.active { border-color: rgba(94, 224, 255, 0.6); background: rgba(94, 224, 255, 0.16); }
+.small-btn.primary { border-color: rgba(94, 224, 255, 0.45); background: rgba(94, 224, 255, 0.12); }
+
+/* Clock */
+.clock-time { font: 700 42px/1.1 var(--mono); text-align: center; color: #eaf9ff; }
+.clock-date { text-align: center; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.clock-weather {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(94, 224, 255, 0.07);
+  border: 1px solid rgba(94, 224, 255, 0.16);
+  font-size: 13px;
+  color: #cfeaf2;
+  text-align: center;
+}
+
+/* Calculator */
+.calc-out {
+  min-height: 54px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font: 600 26px/1.2 var(--mono);
+  color: #eaf9ff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calc-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.calc-key {
+  min-height: 46px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+.calc-key:hover { border-color: rgba(94, 224, 255, 0.35); background: rgba(255, 255, 255, 0.09); }
+.calc-key.op { color: #9fe9fb; }
+.calc-key.equals { background: rgba(94, 224, 255, 0.22); border-color: rgba(94, 224, 255, 0.45); color: #fff; }
+
+/* Links */
+.link-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.link-item { display: flex; align-items: center; gap: 8px; }
+.link-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: #d8f4fb;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.link-open:hover { border-color: rgba(94, 224, 255, 0.35); background: rgba(94, 224, 255, 0.07); }
+
+/* Hand hover highlight on panel controls */
+.panel .hand-hover {
+  outline: 2px solid rgba(94, 224, 255, 0.85);
+  outline-offset: 2px;
+  box-shadow: 0 0 18px rgba(94, 224, 255, 0.25);
+}
+
+@media (max-width: 700px) {
+  .panel { width: calc(100vw - 24px); max-height: 60vh; }
+  .panel-body { padding: 12px; }
+  .pomo-time { font-size: 40px; }
+  .clock-time { font-size: 36px; }
+  .calc-key { min-height: 44px; }
+}

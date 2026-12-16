@@ -6,7 +6,7 @@
 
 **Bayu** is a browser mixed-reality workspace you control with your hands. It uses your camera for passthrough, tracks your hands, and puts floating panels in front of you — a "VR without VR" that runs on a phone or laptop with no extra hardware.
 
-> Status: **Stage (c) complete** (app disc launcher). Floating panels arrive in stage (d).
+> Status: **Stage (d) in progress** (floating panels). Media, Air Draw and Game panels arrive next.
 
 ## Features (planned / in progress)
 
@@ -113,6 +113,24 @@ After the first load, the app shell works offline (camera/hand tracking need the
 **Laptop:** start camera, hold an open palm still ~0.5s → disc appears at your palm. Move your hand to an icon (it highlights), hold ~0.85s or pinch to select. Make a fist to close. Also try `Space` and the ◉ button.
 
 **Phone:** same as laptop in good light, or tap ◉ to open. Touch an icon to select, tap outside to close.
+
+## Stage (d) — floating panels
+
+- Floating, draggable glass panels anchored in the look-around space (parallax with yaw/pitch, scale with zoom)
+- Panels: Notes, To-do, Pomodoro, Clock & Weather, Calculator, Browser & Links, Themes, Camera controls
+- Open from the app disc, the HUD ◉ button, or `Space`; close with ✕ or `Esc`
+- Layout per device profile: open panels and positions are remembered (phone vs laptop)
+- Panel cap by performance mode (Lite 6, High 8); the least-recently-focused panel closes to make room
+- Hand control: cursor highlights panel controls; **pinch** taps them (mouse/touch always works)
+- Weather uses Open-Meteo with geolocation, falling back to the city saved in Settings
+- Notes/To-do/Links persist in `localStorage`
+- Media player, Air Draw and the balloon game are the next slice
+
+### How to test stage (d)
+
+**Laptop:** start camera → press `Space` → open Notes and Calculator. Type a note, reload the page, reopen Notes (text persists). Drag panels by their header. Pinch over a calculator key with your hand to press it. `Esc` closes the top panel.
+
+**Phone:** tap ◉ → open To-do, add a task, tap outside to close. Reopen To-do to confirm it persisted. Try Clock & Weather (allow location, or set a city in Settings). Pinch a panel control with your hand if tracking is available.
 
 ## Tech
 
