@@ -26,7 +26,7 @@ let disc = null;
 let panels = null;
 let wallpapers = null;
 
-const APP_VERSION = '0.7.1-stage-d';
+const APP_VERSION = '0.8.0-stage-d';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -639,7 +639,7 @@ function renderOverlay(now) {
       h: window.innerHeight
     });
     if (!disc?.open) {
-      panels.handFrame({ cursor: cursorNorm, pinchStart: gestures.includes('pinch_start') });
+      panels.handFrame({ cursor: cursorNorm, pinchStart: gestures.includes('pinch_start'), pinch: !!primaryHand?.pinch });
     }
   }
 

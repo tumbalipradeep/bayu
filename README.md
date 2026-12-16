@@ -6,7 +6,7 @@
 
 **Bayu** is a browser mixed-reality workspace you control with your hands. It uses your camera for passthrough, tracks your hands, and puts floating panels in front of you — a "VR without VR" that runs on a phone or laptop with no extra hardware.
 
-> Status: **Stage (d) in progress** (floating panels). Media, Air Draw and Game panels arrive next.
+> Status: **Stage (d) complete** (floating panels, app disc, wallpapers).
 
 ## Features (planned / in progress)
 
@@ -139,7 +139,7 @@ After the first load, the app shell works offline (camera/hand tracking need the
 - Dim and blur sliders (blur capped/off by default in Lite), optional parallax, optional camera picture-in-picture.
 - Video wallpapers are High mode only. "From room" captures a still from the camera.
 - The camera stream and hand tracking keep running behind the wallpaper.
-- Media player, Air Draw and the balloon game are the next slice
+- Media player (local audio/video), Air Draw (mouse/touch or pinch), and the balloon game (tap or pinch to pop)
 
 ### How to test stage (d)
 

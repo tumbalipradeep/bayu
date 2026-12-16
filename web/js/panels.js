@@ -454,6 +454,282 @@ const PANELS = {
     }
   },
 
+  media: {
+    title: 'Media', icon: 'M',
+    build(body, api) {
+      const row = document.createElement('div');
+      row.className = 'panel-row wrap';
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'audio/*,video/*';
+      input.hidden = true;
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'small-btn';
+      add.textContent = 'Open file';
+      add.addEventListener('click', () => input.click());
+      const name = document.createElement('span');
+      name.className = 'media-name';
+      name.textContent = 'Nothing loaded';
+      row.append(add, input, name);
+
+      const media = document.createElement('video');
+      media.className = 'media-el';
+      media.controls = true;
+      media.playsInline = true;
+      media.preload = 'metadata';
+      let url = null;
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        input.value = '';
+        if (!file) return;
+        if (url) URL.revokeObjectURL(url);
+        url = URL.createObjectURL(file);
+        media.src = url;
+        name.textContent = file.name;
+        media.play?.().catch(() => {});
+      });
+      api.onClose(() => {
+        if (url) URL.revokeObjectURL(url);
+        try { media.pause(); media.removeAttribute('src'); media.load(); } catch {}
+      });
+      body.append(row, media);
+    }
+  },
+
+  draw: {
+    title: 'Air Draw', icon: 'D',
+    build(body, api) {
+      const bar = document.createElement('div');
+      bar.className = 'panel-row wrap';
+      const colors = ['#5ee0ff', '#ffffff', '#53f0a6', '#ffd166', '#ff6a7a', '#b18cff'];
+      let color = colors[0];
+      let size = 4;
+      const chips = [];
+      for (const c of colors) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'color-chip';
+        b.style.background = c;
+        b.setAttribute('aria-label', `Color ${c}`);
+        b.addEventListener('click', () => {
+          color = c;
+          for (const chip of chips) chip.classList.toggle('active', chip === b);
+        });
+        chips.push(b);
+        bar.appendChild(b);
+      }
+      chips[0].classList.add('active');
+
+      const sizeRange = document.createElement('input');
+      sizeRange.type = 'range';
+      sizeRange.min = '1';
+      sizeRange.max = '14';
+      sizeRange.value = String(size);
+      sizeRange.className = 'draw-size';
+      sizeRange.setAttribute('aria-label', 'Brush size');
+      sizeRange.addEventListener('input', () => { size = Number(sizeRange.value); });
+
+      const undo = document.createElement('button');
+      undo.type = 'button'; undo.className = 'small-btn'; undo.textContent = 'Undo';
+      const clear = document.createElement('button');
+      clear.type = 'button'; clear.className = 'small-btn'; clear.textContent = 'Clear';
+      const save = document.createElement('button');
+      save.type = 'button'; save.className = 'small-btn'; save.textContent = 'Save';
+      bar.append(sizeRange, undo, clear, save);
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'draw-canvas';
+      canvas.width = 640;
+      canvas.height = 420;
+      const ctx = canvas.getContext('2d');
+      const strokes = [];
+      let current = null;
+      let handDown = false;
+
+      function redraw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const st of strokes) {
+          if (!st.points.length) continue;
+          ctx.strokeStyle = st.color;
+          ctx.lineWidth = st.size;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(st.points[0].x, st.points[0].y);
+          for (let i = 1; i < st.points.length; i++) ctx.lineTo(st.points[i].x, st.points[i].y);
+          ctx.stroke();
+        }
+      }
+      function toCanvas(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: (clientX - rect.left) * (canvas.width / Math.max(1, rect.width)),
+          y: (clientY - rect.top) * (canvas.height / Math.max(1, rect.height))
+        };
+      }
+      function start(pt) {
+        current = { color, size, points: [pt] };
+        strokes.push(current);
+        redraw();
+      }
+      function move(pt) {
+        if (!current) return;
+        current.points.push(pt);
+        redraw();
+      }
+      function end() { current = null; }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        canvas.setPointerCapture?.(e.pointerId);
+        start(toCanvas(e.clientX, e.clientY));
+      });
+      canvas.addEventListener('pointermove', (e) => { if (current) move(toCanvas(e.clientX, e.clientY)); });
+      canvas.addEventListener('pointerup', end);
+      canvas.addEventListener('pointercancel', end);
+      canvas.addEventListener('pointerleave', end);
+
+      undo.addEventListener('click', () => { strokes.pop(); redraw(); });
+      clear.addEventListener('click', () => { strokes.length = 0; redraw(); });
+      save.addEventListener('click', () => {
+        canvas.toBlob((blob) => {
+          if (!blob) return;
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'bayu-drawing.png';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        }, 'image/png');
+      });
+
+      api.onHandFrame(({ x, y, pinch }) => {
+        const pt = toCanvas(x, y);
+        if (pinch) {
+          if (!handDown) { handDown = true; start(pt); }
+          else move(pt);
+        } else {
+          handDown = false;
+          end();
+        }
+      });
+
+      body.append(bar, canvas);
+    }
+  },
+
+  game: {
+    title: 'Balloon Pop', icon: 'G',
+    build(body, api) {
+      const head = document.createElement('div');
+      head.className = 'panel-row';
+      const scoreEl = document.createElement('span');
+      scoreEl.className = 'game-score';
+      scoreEl.textContent = 'Score 0';
+      const startBtn = document.createElement('button');
+      startBtn.type = 'button';
+      startBtn.className = 'small-btn primary';
+      startBtn.textContent = 'Start';
+      head.append(scoreEl, startBtn);
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'game-canvas';
+      canvas.width = 640;
+      canvas.height = 360;
+      const ctx = canvas.getContext('2d');
+      body.append(head, canvas);
+
+      const colors = ['#5ee0ff', '#53f0a6', '#ffd166', '#ff6a7a', '#b18cff'];
+      let balloons = [];
+      let score = 0;
+      let running = false;
+      let raf = 0;
+      let last = 0;
+      let spawnAcc = 0;
+
+      function spawn() {
+        const r = 22 + Math.random() * 16;
+        balloons.push({
+          x: r + Math.random() * (canvas.width - r * 2),
+          y: canvas.height + r,
+          r,
+          vy: -(28 + Math.random() * 40),
+          sway: Math.random() * Math.PI * 2,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+      function toCanvas(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: (clientX - rect.left) * (canvas.width / Math.max(1, rect.width)),
+          y: (clientY - rect.top) * (canvas.height / Math.max(1, rect.height))
+        };
+      }
+      function popAt(x, y) {
+        for (let i = balloons.length - 1; i >= 0; i--) {
+          const b = balloons[i];
+          if (Math.hypot(x - b.x, y - b.y) <= b.r * 1.15) {
+            balloons.splice(i, 1);
+            score++;
+            scoreEl.textContent = `Score ${score}`;
+          }
+        }
+      }
+      function loop(ts) {
+        if (!running) return;
+        const dt = Math.min(50, last ? ts - last : 16);
+        last = ts;
+        spawnAcc += dt;
+        if (spawnAcc > 650) { spawnAcc = 0; spawn(); }
+        for (const b of balloons) {
+          b.y += b.vy * dt / 1000;
+          b.sway += dt / 600;
+        }
+        balloons = balloons.filter((b) => b.y + b.r > 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const b of balloons) {
+          const x = b.x + Math.sin(b.sway) * 10;
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.ellipse(x, b.y, b.r * 0.82, b.r, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+          ctx.beginPath();
+          ctx.moveTo(x, b.y + b.r);
+          ctx.quadraticCurveTo(x + 6, b.y + b.r + 14, x, b.y + b.r + 26);
+          ctx.stroke();
+        }
+        raf = requestAnimationFrame(loop);
+      }
+      function start() {
+        running = true;
+        startBtn.textContent = 'Stop';
+        balloons = [];
+        score = 0;
+        scoreEl.textContent = 'Score 0';
+        last = 0;
+        spawnAcc = 0;
+        for (let i = 0; i < 3; i++) spawn();
+        raf = requestAnimationFrame(loop);
+      }
+      function stop() {
+        running = false;
+        startBtn.textContent = 'Start';
+        cancelAnimationFrame(raf);
+      }
+      startBtn.addEventListener('click', () => { running ? stop() : start(); });
+      canvas.addEventListener('pointerdown', (e) => {
+        const p = toCanvas(e.clientX, e.clientY);
+        popAt(p.x, p.y);
+      });
+      api.onHandFrame(({ x, y, pinchStart }) => {
+        if (!running || !pinchStart) return;
+        const p = toCanvas(x, y);
+        popAt(p.x, p.y);
+      });
+      api.onClose(() => stop());
+    }
+  },
+
   themes: {
     title: 'Themes', icon: '🎨',
     build(body, api) {
@@ -528,6 +804,7 @@ export class PanelManager {
     this.mountWallpaperUI = mountWallpaperUI;
     this.getHandState = getHandState;
     this.handListeners = new Set();
+    this.handHooks = new Map();
 
     this.entries = new Map();
     this.zTop = 10;
@@ -633,6 +910,11 @@ export class PanelManager {
         this.handListeners.add(fn);
         entry.cleanups.push(() => this.handListeners.delete(fn));
       },
+      onHandFrame: (fn) => {
+        if (typeof fn !== 'function') return;
+        this.handHooks.set(id, fn);
+        entry.cleanups.push(() => this.handHooks.delete(id));
+      },
       onClose: (fn) => { if (typeof fn === 'function') entry.cleanups.push(fn); }
     };
     try {
@@ -734,13 +1016,21 @@ export class PanelManager {
   }
 
   /* Hand cursor: hover highlight + pinch-to-click on panel controls. */
-  handFrame({ cursor, pinchStart }) {
+  handFrame({ cursor, pinchStart, pinch }) {
     const now = performance.now();
-    if (!pinchStart && now - (this._lastHandMs || 0) < 90) return;
-    this._lastHandMs = now;
     if (!cursor) { this.setHover(null); return; }
     const x = clamp(cursor.x, 0, 1) * this.view.w;
     const y = clamp(cursor.y, 0, 1) * this.view.h;
+
+    // Panel hooks (drawing, game) need every frame, not just on pinch.
+    if (this.handHooks.size) {
+      for (const fn of this.handHooks.values()) {
+        try { fn({ x, y, pinch: !!pinch, pinchStart: !!pinchStart }); } catch {}
+      }
+    }
+
+    if (!pinchStart && now - (this._lastHandMs || 0) < 90) return;
+    this._lastHandMs = now;
     const hit = document.elementFromPoint ? document.elementFromPoint(x, y) : null;
     const target = hit?.closest?.('.panel button, .panel input, .panel select, .panel textarea, .panel a, .panel label') || null;
     this.setHover(target);

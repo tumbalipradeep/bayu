@@ -843,3 +843,37 @@ kbd {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Media / Air Draw / Game panels */
+.media-name { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-el { width: 100%; border-radius: 12px; background: #000; border: 1px solid rgba(255, 255, 255, 0.1); max-height: 44vh; }
+.color-chip {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  padding: 0;
+}
+.color-chip.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(94, 224, 255, 0.35); }
+.draw-size { flex: 1; min-width: 70px; accent-color: var(--acc); }
+.draw-canvas {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 640 / 420;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  touch-action: none;
+  cursor: crosshair;
+}
+.game-score { flex: 1; font: 600 14px var(--mono); color: #d8f4fb; }
+.game-canvas {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 640 / 360;
+  border-radius: 12px;
+  background: radial-gradient(120% 100% at 50% 0%, #12202b, #04070b 70%);
+  border: 1px solid rgba(94, 224, 255, 0.18);
+  touch-action: none;
+  cursor: crosshair;
+}
