@@ -6,7 +6,7 @@
 
 **Bayu** is a browser mixed-reality workspace you control with your hands. It uses your camera for passthrough, tracks your hands, and puts floating panels in front of you — a "VR without VR" that runs on a phone or laptop with no extra hardware.
 
-> Status: **Stage (d) complete** (floating panels, app disc, wallpapers).
+> Status: **Stage (e) in progress** (capture tools + gesture tutorial).
 
 ## Features (planned / in progress)
 
@@ -79,7 +79,7 @@ After the first load, the app shell works offline (camera/hand tracking need the
 - Mirrored-camera consistency: landmark X and left/right labels are flipped for mirrored views
 - On-screen hand skeleton + cursor + gesture label; debug overlay shows FPS, inference ms, engine/delegate, hands, gesture
 - Recenter, Settings, Space background toggle, PWA manifest + service worker
-- Keyboard shortcuts: `M` menu, `R` recenter, `H` skeleton toggle, `S` screenshot (stage d), `Space` app-disc (stage c, ignored while typing), `Esc` close
+- Keyboard shortcuts: `M` menu, `R` recenter, `H` skeleton toggle, `S` screenshot, `Space` app-disc (ignored while typing), `Esc` close
 
 ### How to test stage (b)
 
@@ -154,6 +154,18 @@ After the first load, the app shell works offline (camera/hand tracking need the
 - A red startup panel appears on screen if a module fails to load or the app does not finish booting; it includes the failing file/URL.
 - Settings → **Self-test** reports: service worker cache/control, WASM engine, MediaPipe model, delegate (GPU/CPU), camera, and first hand detection.
 - If the wasm engine is missing, re-run `wasm-pack build --target web --out-dir ../web/wasm --release` in `gestures/` and make sure `web/wasm/` is committed (delete the generated `web/wasm/.gitignore`, which otherwise excludes it from git).
+
+## Stage (e) — capture tools and tutorial
+
+- Photo capture (`S` key or Camera panel → Photo): composites camera + world + hand overlay with a Bayu watermark, then shares (Web Share) or downloads.
+- Short video capture (Camera panel → Record 8s): records the same composite with `MediaRecorder` (webm), auto-stops at 8s.
+- First-run gesture tutorial panel (open palm → pinch → point) with live step detection; also in Settings → Gesture tutorial. Skip marks it done.
+- `hasOnboarded` is saved so the tutorial does not auto-open again.
+
+### How to test stage (e)
+
+**Laptop:** start camera → hold a hand up → press `S` (a PNG downloads). Open the Camera panel → Record 8s → move your hand → stop or wait. On first run, the tutorial opens; follow the three steps or Skip.
+**Phone:** Camera panel → Photo (share sheet appears if supported) → Record 8s. Finish or skip the tutorial; reload and confirm it does not auto-open again.
 
 ## Tech
 

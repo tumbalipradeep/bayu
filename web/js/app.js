@@ -11,6 +11,7 @@ import { OverlayRenderer } from './overlay.js';
 import { AppDisc } from './disc.js';
 import { PanelManager } from './panels.js';
 import { WallpaperManager } from './wallpapers.js';
+import { CaptureManager } from './capture.js';
 
 const app = document.getElementById('app');
 const video = document.getElementById('camera');
@@ -25,8 +26,9 @@ let ui = null;
 let disc = null;
 let panels = null;
 let wallpapers = null;
+let captures = null;
 
-const APP_VERSION = '0.8.0-stage-d';
+const APP_VERSION = '0.9.0-stage-e';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -66,6 +68,7 @@ const runtime = {
   lastPointer: null,
   handState: null,
   everSawHand: false,
+  tutorialShown: false,
   // adaptive perf
   slowInferenceCount: 0,
   fastInferenceCount: 0,
@@ -226,6 +229,10 @@ async function startCamera(fromUserGesture = false, { facingOverride } = {}) {
     wallpapers?.setDevice(runtime.deviceKind, runtime.perfMode);
     populateWallpaperSelect();
     panels?.restore();
+    if (!settings.get('hasOnboarded') && !runtime.tutorialShown) {
+      runtime.tutorialShown = true;
+      panels?.open('tutorial');
+    }
 
     // Start hand tracking after camera is live (non-blocking for render loop).
     ensureTracking();
@@ -729,8 +736,7 @@ function bindKeys() {
       showToast(settings.get('showSkeleton') ? 'Hand skeleton: on' : 'Hand skeleton: off');
     }
     if (k === 's') {
-      // Screenshot arrives stage (d)
-      showToast('Screenshot arrives in stage (d).');
+      captures?.capturePhoto();
     }
     if (k === ' ' || k === 'spacebar') {
       // App disc toggle. Must ignore while text input focused.
@@ -826,7 +832,8 @@ async function init() {
     onResetLayout,
     onAbout,
     onAboutClose,
-    onPractice: () => { onToggleMenu(false); panels?.open('practice'); }
+    onPractice: () => { onToggleMenu(false); panels?.open('practice'); },
+    onTutorial: () => { onToggleMenu(false); panels?.open('tutorial'); }
   });
 
   wallpapers = new WallpaperManager({
@@ -840,6 +847,15 @@ async function init() {
     onToast: showToast
   });
 
+  captures = new CaptureManager({
+    getVideo: () => camera.getVideo(),
+    getWorldCanvas: () => canvas,
+    getOverlayCanvas: () => overlayCanvas,
+    getMirror: () => !!runtime.cameraInfo?.mirrored,
+    getDeviceKind: () => runtime.deviceKind,
+    onToast: showToast
+  });
+
   panels = new PanelManager({
     container: document.getElementById('panels'),
     onToast: showToast,
@@ -849,7 +865,11 @@ async function init() {
     onFlipCamera: flipCamera,
     onRecenter: () => { scene?.recenter(); showToast('Recentered.'); },
     getHandState: () => runtime.handState,
-    mountWallpaperUI: (container) => wallpapers?.buildUI(container, { onChanged: () => populateWallpaperSelect() })
+    mountWallpaperUI: (container) => wallpapers?.buildUI(container, { onChanged: () => populateWallpaperSelect() }),
+    capturePhoto: () => captures?.capturePhoto(),
+    toggleRecording: () => captures?.toggleRecording(),
+    stopRecording: () => captures?.stopRecording(),
+    isRecording: () => captures?.isRecording()
   });
   panels.setDevice(runtime.deviceKind, perfConfig(runtime.perfMode).maxPanels);
 

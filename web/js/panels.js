@@ -377,6 +377,81 @@ const PANELS = {
     }
   },
 
+  tutorial: {
+    title: 'Gesture tutorial', icon: '?',
+    build(body, api) {
+      const steps = [
+        { label: 'Show an open palm', test: (s) => !!s.openPalm },
+        { label: 'Pinch thumb + index finger', test: (s) => !!s.pinch },
+        { label: 'Point with your index finger', test: (s) => String(s.gesture || '').includes('point') }
+      ];
+      let current = 0;
+      let finished = false;
+      const done = new Set();
+
+      const list = document.createElement('div');
+      list.className = 'tut-list';
+      const rows = steps.map((step, i) => {
+        const el = document.createElement('div');
+        el.className = 'tut-step';
+        el.innerHTML = `<span class="tut-num">${i + 1}</span><span class="tut-text">${step.label}</span><span class="tut-check">–</span>`;
+        list.appendChild(el);
+        return el;
+      });
+      const status = document.createElement('div');
+      status.className = 'tut-status';
+      status.textContent = 'Show your hand to the camera.';
+      const bar = document.createElement('div');
+      bar.className = 'practice-hold';
+      const fill = document.createElement('div');
+      fill.className = 'practice-hold-fill';
+      bar.appendChild(fill);
+      const actions = document.createElement('div');
+      actions.className = 'panel-row';
+      const skip = document.createElement('button');
+      skip.type = 'button'; skip.className = 'small-btn'; skip.textContent = 'Skip';
+      const restart = document.createElement('button');
+      restart.type = 'button'; restart.className = 'small-btn'; restart.textContent = 'Restart';
+      actions.append(skip, restart);
+
+      function paint(s) {
+        if (!s) return;
+        while (current < steps.length && steps[current].test(s)) { done.add(current); current++; }
+        rows.forEach((el, i) => {
+          el.classList.toggle('done', done.has(i));
+          el.classList.toggle('active', i === current);
+          const check = el.querySelector('.tut-check');
+          if (check) check.textContent = done.has(i) ? '✓' : (i === current ? '…' : '–');
+        });
+        fill.style.width = `${(done.size / steps.length) * 100}%`;
+        status.textContent = current >= steps.length
+          ? 'Tutorial complete. The app disc is ready.'
+          : `Step ${current + 1}: ${steps[current].label}`;
+        if (current >= steps.length && !finished) {
+          finished = true;
+          settings.set('hasOnboarded', true);
+          api.toast?.('Tutorial complete.');
+        }
+      }
+
+      skip.addEventListener('click', () => {
+        settings.set('hasOnboarded', true);
+        api.close?.();
+      });
+      restart.addEventListener('click', () => {
+        current = 0;
+        finished = false;
+        done.clear();
+        fill.style.width = '0%';
+        paint(api.getHandState?.());
+      });
+
+      api.onHandState?.(paint);
+      body.append(list, status, bar, actions);
+      paint(api.getHandState?.());
+    }
+  },
+
   practice: {
     title: 'Disc practice', icon: '◎',
     build(body, api) {
@@ -780,7 +855,17 @@ const PANELS = {
       const menu = document.createElement('button');
       menu.type = 'button'; menu.className = 'small-btn'; menu.textContent = 'More settings';
       menu.addEventListener('click', () => api.openSettings?.());
-      row.append(flip, recenter, menu);
+      const photo = document.createElement('button');
+      photo.type = 'button'; photo.className = 'small-btn'; photo.textContent = 'Photo';
+      photo.addEventListener('click', () => { api.capturePhoto?.(); });
+      const record = document.createElement('button');
+      record.type = 'button'; record.className = 'small-btn'; record.textContent = 'Record 8s';
+      record.addEventListener('click', () => {
+        api.toggleRecording?.();
+        setTimeout(() => { record.textContent = api.isRecording?.() ? 'Stop' : 'Record 8s'; }, 80);
+      });
+      api.onClose(() => { if (api.isRecording?.()) api.stopRecording?.(); });
+      row.append(flip, recenter, photo, record, menu);
       body.append(info, row);
     }
   }
@@ -792,7 +877,8 @@ export class PanelManager {
   constructor({
     container, onToast, onOpenSettings, onSettingChange,
     getCameraInfo, onFlipCamera, onRecenter,
-    mountWallpaperUI, getHandState
+    mountWallpaperUI, getHandState,
+    capturePhoto, toggleRecording, stopRecording, isRecording
   }) {
     this.container = container;
     this.onToast = onToast;
@@ -803,6 +889,10 @@ export class PanelManager {
     this.onRecenter = onRecenter;
     this.mountWallpaperUI = mountWallpaperUI;
     this.getHandState = getHandState;
+    this.capturePhoto = capturePhoto;
+    this.toggleRecording = toggleRecording;
+    this.stopRecording = stopRecording;
+    this.isRecording = isRecording;
     this.handListeners = new Set();
     this.handHooks = new Map();
 
@@ -905,6 +995,10 @@ export class PanelManager {
       recenter: () => this.onRecenter?.(),
       mountWallpaperUI: () => this.mountWallpaperUI?.(bodyEl),
       getHandState: () => this.getHandState?.(),
+      capturePhoto: () => this.capturePhoto?.(),
+      toggleRecording: () => this.toggleRecording?.(),
+      stopRecording: () => this.stopRecording?.(),
+      isRecording: () => this.isRecording?.() || false,
       onHandState: (fn) => {
         if (typeof fn !== 'function') return;
         this.handListeners.add(fn);

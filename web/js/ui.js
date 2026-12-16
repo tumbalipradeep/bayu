@@ -1,6 +1,6 @@
 import { $, clamp } from './utils.js';
 
-export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, onApplyCamera, onSaveCity, onResetLayout, onAbout, onAboutClose, onPractice }) {
+export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, onApplyCamera, onSaveCity, onResetLayout, onAbout, onAboutClose, onPractice, onTutorial }) {
   const el = {
     app: $('app'),
     start: $('btnStart'),
@@ -12,6 +12,7 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
     menuPanel: $('menuPanel'),
     about: $('btnAbout'),
     practice: $('btnPractice'),
+    tutorial: $('btnTutorial'),
     aboutClose: $('btnAboutClose'),
     aboutPanel: $('aboutPanel'),
     statusDot: $('statusDot'),
@@ -55,6 +56,7 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
   el.menuClose.addEventListener('click', () => onToggleMenu(false));
   el.about.addEventListener('click', () => onAbout());
   el.practice.addEventListener('click', () => onPractice?.());
+  el.tutorial.addEventListener('click', () => onTutorial?.());
   el.aboutClose.addEventListener('click', () => onAboutClose());
   el.btnApplyCamera.addEventListener('click', onApplyCamera);
   el.btnSaveCity.addEventListener('click', onSaveCity);
