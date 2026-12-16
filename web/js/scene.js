@@ -256,11 +256,12 @@ export class SceneView {
     // Real panels arrive in stage (c). This proves the scene layer & motion/look plumbing.
     const cx = w / 2 + this.yaw * w * 0.35;
     const cy = h / 2 + this.pitch * h * 0.45;
-    const pw = Math.min(420, w * 0.72) * this.zoom;
-    const ph = pw * 0.58;
+    const pw = Math.min(440, w * 0.86) * this.zoom;
+    const ph = Math.max(210, pw * 0.62);
     const r = 20;
     const x = cx - pw / 2;
     const y = cy - ph / 2;
+    const pad = Math.max(16, pw * 0.055);
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)';
@@ -282,29 +283,39 @@ export class SceneView {
     ctx.fill();
     ctx.fillStyle = '#9edff0';
     ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-    ctx.fillText('BAYU WORKSPACE', x + 18, y + 28);
+    ctx.fillText('BAYU WORKSPACE', x + pad, y + 28);
 
     // body
+    const titleSize = Math.max(16, Math.min(24, pw * 0.058));
+    const bodySize = Math.max(12, Math.min(15, pw * 0.036));
+    const lineH = Math.max(20, bodySize * 1.65);
+    const maxW = pw - pad * 2;
+
     ctx.fillStyle = 'rgba(244,247,251,0.92)';
-    ctx.font = '700 ' + Math.max(18, pw * 0.055) + 'px system-ui, -apple-system, sans-serif';
-    ctx.fillText('Floating panels coming in stage (c)', x + 22, y + 96);
+    ctx.font = `700 ${titleSize}px system-ui, -apple-system, sans-serif`;
+    const titleY = y + 84;
+    wrapText(ctx, 'Hand tracking is live (stage b)', x + pad, titleY, maxW, titleSize * 1.25);
 
     ctx.fillStyle = 'rgba(180,192,210,0.95)';
-    ctx.font = '400 ' + Math.max(13, pw * 0.034) + 'px system-ui, -apple-system, sans-serif';
+    ctx.font = `400 ${bodySize}px system-ui, -apple-system, sans-serif`;
     const lines = [
-      'Camera + PWA shell is live.',
-      'Hand tracking and gestures arrive in stage (b).',
-      'Use menu to switch camera, mode, and background.'
+      'Camera shell + hand tracking are active.',
+      'Show your hand: point, pinch, open palm, fist.',
+      'Floating panels and the app disc arrive next.'
     ];
-    lines.forEach((line, i) => ctx.fillText(line, x + 22, y + 136 + i * 28));
+    let yy = titleY + titleSize * 1.35 + 18;
+    for (const line of lines) {
+      yy = wrapText(ctx, line, x + pad, yy, maxW, lineH);
+    }
 
     // accent chip
-    const chip = 'Stage (a)';
+    const chip = 'Stage (b)';
     ctx.font = '700 12px system-ui, -apple-system, sans-serif';
-    const tw = ctx.measureText(chip).width;
-    const cxp = x + pw - tw - 34;
-    const cyp = y + 14;
-    roundRect(ctx, cxp, cyp, tw + 20, 24, 999);
+    const tw = Math.min(ctx.measureText(chip).width, pw - 40);
+    const chipW = tw + 20;
+    const cxp = x + pw - chipW - 14;
+    const cyp = y + 11;
+    roundRect(ctx, cxp, cyp, chipW, 24, 999);
     ctx.fillStyle = 'rgba(94,224,255,0.14)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(94,224,255,0.35)';
@@ -348,4 +359,25 @@ function normalizeRadius(r, w, h) {
   else { tl = tr = br = bl = 0; }
   const max = Math.min(w, h) / 2;
   return { tl: Math.min(tl, max), tr: Math.min(tr, max), br: Math.min(br, max), bl: Math.min(bl, max) };
+}
+
+function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = String(text).split(/\s+/);
+  let line = '';
+  let yy = y;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? `${line} ${words[i]}` : words[i];
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, x, yy);
+      line = words[i];
+      yy += lineHeight;
+    } else {
+      line = test;
+    }
+  }
+  if (line) {
+    ctx.fillText(line, x, yy);
+    yy += lineHeight;
+  }
+  return yy;
 }

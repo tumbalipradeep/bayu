@@ -1,6 +1,6 @@
 /* Bayu service worker - cache app shell for offline use.
    Update CACHE_NAME when shipping a new shell. */
-const CACHE_NAME = 'bayu-shell-v1';
+const CACHE_NAME = 'bayu-shell-v2';
 const SHELL = [
   './',
   './index.html',
@@ -9,6 +9,9 @@ const SHELL = [
   './js/app.js',
   './js/camera.js',
   './js/device.js',
+  './js/gestures.js',
+  './js/hands.js',
+  './js/overlay.js',
   './js/pwa.js',
   './js/scene.js',
   './js/storage.js',
@@ -23,7 +26,8 @@ const SHELL = [
   './assets/icons/apple-touch-icon.png',
   './assets/icons/logo-96.png',
   './assets/icons/logo-light.png',
-  './assets/icons/logo-darkbg.png'
+  './assets/icons/logo-darkbg.png',
+  './assets/mediapipe/vision_bundle.mjs'
 ];
 
 self.addEventListener('install', (event) => {

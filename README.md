@@ -6,7 +6,7 @@
 
 **Bayu** is a browser mixed-reality workspace you control with your hands. It uses your camera for passthrough, tracks your hands, and puts floating panels in front of you — a "VR without VR" that runs on a phone or laptop with no extra hardware.
 
-> Status: **Stage (a) complete** (camera + PWA shell). Hand tracking, gestures, and floating panels are built in the next stages.
+> Status: **Stage (b) complete** (camera + PWA shell + hand tracking/gesture engine). Floating panels and the app disc UI arrive in stage (c).
 
 ## Features (planned / in progress)
 
@@ -63,31 +63,39 @@ The service worker and manifest use relative paths, so it works under the repo s
 
 After the first load, the app shell works offline (camera/hand tracking need the device; weather needs network).
 
-## Stage (a) — what works now
+## Stage (b) — what works now
 
 - Camera passthrough (back/front/webcam selection, permission handling)
 - Device auto-detect + Lite/High default + manual override
 - Mirrored webcam on laptop; natural back-camera view on phone
 - Phone motion-sensor look-around (permission-gated) + laptop mouse/keyboard look-around
-- Recenter, Settings, Debug overlay (FPS/frame/camera/view), Space background toggle
-- PWA manifest + service worker + icons generated from `logo.png`
-- Keyboard shortcuts: `M` menu, `R` recenter, `H` skeleton toggle, `S` screenshot (stage d), `Esc` close
+- Hand tracking: MediaPipe Hand Landmarker (self-hosted) with **GPU delegate + automatic CPU fallback**
+- Detection runs at throttled rate (Lite ~15fps, High ~24fps) while camera/render stays full-rate
+- Rust/WASM gesture engine (`gestures/`, prebuilt in `web/wasm/`) with JS fallback
+- Gestures detected: `point`, `pinch/start/hold/end`, `open_palm`, `open_palm_hold` (palm center/size), `fist`, `swipe_left/right`, `two_hand_pinch`
+- Gesture priority + cooldown/debounce to avoid accidental triggers
+- Mirrored-camera consistency: landmark X and left/right labels are flipped for mirrored views
+- On-screen hand skeleton + cursor + gesture label; debug overlay shows FPS, inference ms, engine/delegate, hands, gesture
+- Recenter, Settings, Space background toggle, PWA manifest + service worker
+- Keyboard shortcuts: `M` menu, `R` recenter, `H` skeleton toggle, `S` screenshot (stage d), `Space` app-disc (stage c, ignored while typing), `Esc` close
 
-### How to test stage (a)
+### How to test stage (b)
 
 **Laptop:**
 1. `cd web && python3 -m http.server 8080`, open `http://localhost:8080`.
-2. Click *Start camera*, allow webcam. Confirm video appears mirrored.
-3. Drag to look around, scroll to zoom, press `R` to recenter. Press `M` to open menu.
-4. In Settings, switch Background to *Space*, toggle Debug overlay, switch Performance mode, change camera, then *Apply*.
-5. Confirm the status pill shows `Camera live` and the debug overlay shows FPS/camera info.
+2. Click *Start camera*, allow webcam. Confirm video is mirrored and status shows `Camera live`.
+3. Hold one hand up. Confirm skeleton/cursor appears, handedness label matches your real hand, and gesture label changes (`point`, `pinch`, `open_palm`, `fist`).
+4. Open Menu → enable *Debug overlay*. Confirm it shows `engine: wasm` (or js-fallback), `delegate: GPU/CPU`, inference ms, FPS, and current gesture.
+5. Move hand: cursor should track smoothly (not jumpy). Pinch thumb+index; make a fist; hold open palm still ~0.5s (watch `open_palm_hold` in debug). Confirm camera stays smooth while inference runs.
+6. Switch camera/mode in Settings; press `H` to hide/show skeleton; `R` recenter.
 
 **Phone:**
-1. Open the GitHub Pages URL (HTTPS) on your phone.
-2. Tap *Start camera*, allow camera (and motion if prompted). Confirm back camera shows (not mirrored).
-3. Move the phone gently — the placeholder panel/view should respond (motion). Use touch for menu/buttons.
-4. Open Settings: switch to front camera + Apply (should mirror), toggle Space background, confirm Lite mode is default.
-5. Add to Home Screen, reopen, then toggle airplane mode and reopen — the shell should load offline.
+1. Open the GitHub Pages HTTPS URL (or local HTTPS) on your phone.
+2. Tap *Start camera*, allow camera/motion. Confirm back camera is NOT mirrored and Lite mode is default.
+3. Hold your hand in view (good light). Confirm skeleton/cursor tracks and gesture indicator updates.
+4. Open Menu → enable *Debug overlay*. Confirm inference ms and FPS are shown (Lite throttles detection; camera should remain smooth).
+5. Try gestures: point (index only), pinch (thumb+index), open palm, fist, hold open palm still ~0.5s (debug shows `open_palm_hold`). Try front camera too (should mirror and labels should still match your real hand).
+6. Confirm touch/menu still works if hand tracking is unavailable/blocked.
 
 ## Tech
 
@@ -126,6 +134,11 @@ The repo will include a prebuilt `web/wasm/` bundle so GitHub Pages works with n
 - **Privacy:** camera frames are processed locally in your browser. No video is uploaded.
 - **Weather:** uses [Open-Meteo](https://open-meteo.com/) (geolocation; optional manual city fallback). Open-Meteo's free API is for **non-commercial use** — review their terms before any commercial deployment.
 - **Browser support:** best in Chromium-based browsers. Safari/Firefox supported for core camera/UI; some features (WebXR, certain codecs) vary by browser.
+
+## Third-party notices
+
+- **MediaPipe Tasks Vision / Hand Landmarker** (Google) — Apache License 2.0. Used for on-device hand landmark detection. Model/runtime assets are vendored under `web/assets/mediapipe/` for offline use. See https://developers.google.com/mediapipe and the Apache 2.0 license: https://www.apache.org/licenses/LICENSE-2.0
+- **Three.js** (when enabled in later stages) — MIT License.
 
 ## License
 

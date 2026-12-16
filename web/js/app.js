@@ -5,12 +5,18 @@ import { SceneView } from './scene.js';
 import { createUI } from './ui.js';
 import { registerServiceWorker } from './pwa.js';
 import { clamp } from './utils.js';
+import { HandTracker } from './hands.js';
+import { initGestureEngine, processFrame, resetGestureEngine } from './gestures.js';
+import { OverlayRenderer } from './overlay.js';
 
 const app = document.getElementById('app');
 const video = document.getElementById('camera');
 const canvas = document.getElementById('world');
 
+const overlayCanvas = document.getElementById('overlay');
 const camera = new CameraManager(video);
+const tracker = new HandTracker();
+const overlay = new OverlayRenderer(overlayCanvas);
 let scene = null;
 let ui = null;
 
@@ -25,7 +31,17 @@ const runtime = {
   fpsAccum: 0,
   fpsCount: 0,
   fpsLast: performance.now(),
-  motionPermission: 'unknown'
+  motionPermission: 'unknown',
+  trackingReady: false,
+  trackingError: '',
+  gestureEngine: 'none',
+  delegate: 'none',
+  inferenceMs: 0,
+  lastGesture: null,
+  lastPrimary: null,
+  lastHands: [],
+  lastCursor: null,
+  lastGestures: []
 };
 
 function applyDeviceMode() {
@@ -54,12 +70,36 @@ function applyDeviceMode() {
 }
 
 function stageAStatusText() {
-  return 'Stage (a): camera shell ready. Hand tracking arrives in stage (b).';
+  return 'Hand tracking ready. Show your hand to the camera.';
 }
 
 async function refreshCameraList() {
   const cams = await camera.listCameras();
   ui.setCameraOptions(cams, settings.get('cameraFacing'));
+}
+
+async function ensureTracking() {
+  if (runtime.trackingReady || runtime._trackingInit) return runtime._trackingInit;
+  runtime._trackingInit = (async () => {
+    try {
+      ui.setGestureStatus('Loading hand tracking…', false);
+      const eng = await initGestureEngine();
+      runtime.gestureEngine = eng.engine;
+      const info = await tracker.init({ perfMode: runtime.perfMode });
+      runtime.delegate = info.delegate;
+      runtime.trackingReady = true;
+      runtime.trackingError = '';
+      ui.setGestureStatus('Hand tracking ready. Show your hand.', true);
+      showToast(`Hand tracking: ${info.delegate} · ${eng.engine}`);
+    } catch (err) {
+      console.error('Hand tracking init failed', err);
+      runtime.trackingReady = false;
+      runtime.trackingError = String(err?.message || err);
+      ui.setGestureStatus('Hand tracking unavailable (camera still works).', false);
+      showToast('Hand tracking failed to load. Touch/mouse still work.');
+    }
+  })();
+  return runtime._trackingInit;
 }
 
 async function startCamera(fromUserGesture = false) {
@@ -87,7 +127,6 @@ async function startCamera(fromUserGesture = false) {
     app.dataset.mirror = info.mirrored ? 'true' : 'false';
     ui.setHintVisible(false);
     ui.setStatus('Camera live', 'ok');
-    ui.setGestureStatus(stageAStatusText(), false);
     ui.setStartBusy(false, 'Start camera');
 
     await refreshCameraList();
@@ -98,6 +137,9 @@ async function startCamera(fromUserGesture = false) {
 
     updateDebug(0);
     showToast(`Camera: ${info.facingMode}${info.mirrored ? ' (mirrored)' : ''} · ${perf.label} mode`);
+
+    // Start hand tracking after camera is live (non-blocking for render loop).
+    ensureTracking();
   } catch (err) {
     console.error(err);
     runtime.started = false;
@@ -240,14 +282,18 @@ function updateDebug(frameMs) {
   if (!settings.get('debug')) return;
   const info = runtime.cameraInfo;
   const v = scene?.getDebugInfo();
+  const g = runtime.lastGesture;
+  const hands = (runtime.lastHands || []).map(h => `${h.label}${h.pinch?' pinch':''}${h.openPalm?' palm':''}${h.fist?' fist':''}`).join(', ') || 'none';
   const lines = [
     `fps: ${runtime.fps.toFixed(0)}  frame: ${frameMs.toFixed(1)} ms`,
     `device: ${runtime.deviceKind}  perf: ${runtime.perfMode}`,
     `camera: ${info ? `${info.facingMode}${info.mirrored ? ' mirrored' : ''} ${info.width}x${info.height}` : 'not started'}`,
     `motion: ${runtime.motionPermission} / ${v?.motion ? 'active' : 'idle'}`,
     `view: yaw ${v?.yaw.toFixed(2)} pitch ${v?.pitch.toFixed(2)} zoom ${v?.zoom.toFixed(2)}`,
-    `bg: ${v?.background}  skeleton: ${settings.get('showSkeleton') ? 'on' : 'off'}  leftHand: ${settings.get('leftHandMode') ? 'on' : 'off'}`,
-    `gesture: (stage b)  inference: -- ms`
+    `bg: ${v?.background}  skel: ${settings.get('showSkeleton') ? 'on' : 'off'}  leftHand: ${settings.get('leftHandMode') ? 'on' : 'off'}`,
+    `track: ${runtime.trackingReady ? 'ready' : (runtime.trackingError ? 'error' : 'loading')}  engine: ${runtime.gestureEngine}  delegate: ${runtime.delegate}`,
+    `inference: ${runtime.inferenceMs.toFixed(1)} ms  hands: ${hands}`,
+    `gesture: ${g?.primary || 'none'}  all: ${(g?.gestures||[]).join(',') || '-'}`
   ];
   ui.setDebugLines(lines);
 }
@@ -257,6 +303,69 @@ function onVisibilityChange() {
   if (document.hidden) {
     // keep stream alive for fast resume; just avoid extra work is handled by rAF throttling naturally
   }
+}
+
+function pickPrimaryHand(hands) {
+  if (!hands || !hands.length) return null;
+  const preferLeft = !!settings.get('leftHandMode');
+  const wanted = preferLeft ? 'Left' : 'Right';
+  return hands.find(h => h.label === wanted) || hands[0];
+}
+
+function mapHandsForDisplay(rawHands, mirrored) {
+  return (rawHands || []).map((h, i) => {
+    let label = (h.label || '').toLowerCase().includes('left') ? 'Left' : (h.label || '').toLowerCase().includes('right') ? 'Right' : (i === 0 ? 'Right' : 'Left');
+    if (mirrored) label = label === 'Left' ? 'Right' : 'Left';
+    const landmarks = (h.landmarks || []).map(p => [mirrored ? (1 - p[0]) : p[0], p[1], p[2] || 0]);
+    return { ...h, label, landmarks };
+  });
+}
+
+function runTracking(now) {
+  if (!runtime.started || !runtime.trackingReady) return;
+  const res = tracker.detect(camera.getVideo(), now);
+  if (res.skipped) return;
+  runtime.inferenceMs = res.inferenceMs || 0;
+  const mirrored = !!runtime.cameraInfo?.mirrored;
+  const frame = {
+    t_ms: now,
+    width: camera.getVideo()?.videoWidth || 0,
+    height: camera.getVideo()?.videoHeight || 0,
+    mirrored,
+    hands: res.hands || []
+  };
+  const out = processFrame(frame);
+  runtime.lastGesture = out;
+  // Merge engine output (gestures/cursor/palm) with display landmarks.
+  const displayHands = mapHandsForDisplay(res.hands || [], mirrored);
+  const byLabel = new Map((out.hands || []).map(h => [h.label, h]));
+  runtime.lastHands = displayHands.map(h => ({ ...h, ...(byLabel.get(h.label) || {}) }));
+  // include any engine-only hands (unlikely)
+  for (const h of (out.hands || [])) {
+    if (!runtime.lastHands.find(x => x.label === h.label)) runtime.lastHands.push(h);
+  }
+  runtime.lastGestures = out.gestures || [];
+  runtime.gestureEngine = out.engine || runtime.gestureEngine;
+  const primary = pickPrimaryHand(runtime.lastHands);
+  runtime.lastPrimary = primary?.label || null;
+  runtime.lastCursor = primary?.cursor || out.cursor || null;
+
+  const g = out.primary || 'none';
+  if (runtime.lastHands.length) {
+    ui.setGestureStatus(`Hand: ${runtime.lastHands.map(h=>h.label).join('+')} · ${g}`, true);
+  } else {
+    ui.setGestureStatus('No hand detected. Show your hand to the camera.', false);
+  }
+}
+
+function renderOverlay() {
+  overlay.render({
+    hands: runtime.lastHands || [],
+    primaryHandLabel: runtime.lastPrimary,
+    cursor: runtime.lastCursor,
+    showSkeleton: !!settings.get('showSkeleton'),
+    gesture: runtime.lastGesture?.primary || null
+  });
 }
 
 function frame(now) {
@@ -273,9 +382,24 @@ function frame(now) {
     updateDebug(runtime.fpsAccum / Math.max(1, runtime.fpsCount || 1));
   }
 
+  // Camera renders every frame; detection is internally throttled.
+  runTracking(now);
   scene?.update(dt);
   scene?.render(now);
+  renderOverlay();
   requestAnimationFrame(frame);
+}
+
+function isTextInputFocused() {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = (el.tagName || '').toLowerCase();
+  if (tag === 'textarea' || tag === 'select') return true;
+  if (tag === 'input') {
+    const type = (el.getAttribute('type') || 'text').toLowerCase();
+    return !['button', 'submit', 'checkbox', 'radio', 'range', 'color', 'file'].includes(type);
+  }
+  return el.isContentEditable === true;
 }
 
 function bindKeys() {
@@ -293,6 +417,12 @@ function bindKeys() {
     if (k === 's') {
       // Screenshot arrives stage (d)
       showToast('Screenshot arrives in stage (d).');
+    }
+    if (k === ' ' || k === 'spacebar') {
+      // App disc toggle arrives in stage (c). Must ignore while text input focused.
+      if (isTextInputFocused()) return;
+      e.preventDefault();
+      showToast('App disc arrives in stage (c).');
     }
     if (k === 'escape') {
       ui.setMenuOpen(false);
