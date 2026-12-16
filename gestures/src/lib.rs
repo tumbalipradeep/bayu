@@ -113,15 +113,14 @@ fn finger_curled(pts: &[Pt; 21], tip: usize, pip: usize, _mcp: usize) -> bool {
 fn thumb_extended(pts: &[Pt; 21]) -> bool { dist(pts[4], pts[17]) > dist(pts[3], pts[17]) * 1.05 }
 fn thumb_curled(pts: &[Pt; 21]) -> bool { dist(pts[4], pts[9]) < dist(pts[2], pts[9]) * 1.1 }
 
-fn normalize_hand_label(label: &str, idx: usize, mirrored: bool) -> String {
+fn normalize_hand_label(label: &str, idx: usize, _mirrored: bool) -> String {
     let l = label.trim().to_lowercase();
-    let mut out = if l.contains("left") { "Left".to_string() }
-        else if l.contains("right") { "Right".to_string() }
-        else if idx == 0 { "Right".to_string() } else { "Left".to_string() };
-    if mirrored {
-        out = if out == "Left" { "Right".to_string() } else { "Left".to_string() };
-    }
-    out
+    let assumed = if l.contains("left") { "Left" }
+        else if l.contains("right") { "Right" }
+        else if idx == 0 { "Right" } else { "Left" };
+    // MediaPipe reports handedness assuming a mirrored (selfie) image. Bayu feeds
+    // it the raw, unmirrored camera frame, so swap once to get the real hand.
+    if assumed == "Left" { "Right".to_string() } else { "Left".to_string() }
 }
 fn normalize_point(p: [f32; 3], mirrored: bool) -> Pt {
     let x = if mirrored { 1.0 - p[0] } else { p[0] };
@@ -567,6 +566,16 @@ mod tests {
         // immediate next frame should not refire
         let out2 = eng.process(&make_frame(700.0, false, vec![("Right", hand.clone())]));
         assert!(!has_gesture(&out2, "open_palm_hold"));
+    }
+
+    #[test]
+    fn handedness_matches_real_hand() {
+        let mut eng = GestureEngine::new();
+        let hand = base_hand();
+        let out = eng.process(&make_frame(100.0, false, vec![("Left", hand.clone())]));
+        assert!(out.contains("\"label\":\"Right\""));
+        let out2 = eng.process(&make_frame(200.0, true, vec![("Left", hand)]));
+        assert!(out2.contains("\"label\":\"Right\""));
     }
 
     #[test]

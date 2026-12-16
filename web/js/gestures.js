@@ -63,7 +63,8 @@ function createJsFallback() {
       if (!h.landmarks || h.landmarks.length !== 21) continue;
       const pts = h.landmarks.map(p => norm(p, frame.mirrored));
       let label = (h.label||'').toLowerCase().includes('left') ? 'Left' : (h.label||'').toLowerCase().includes('right') ? 'Right' : (i===0?'Right':'Left');
-      if (frame.mirrored) label = label === 'Left' ? 'Right' : 'Left';
+      // MediaPipe assumes a mirrored input; the camera frame is raw, so always swap once.
+      label = label === 'Left' ? 'Right' : 'Left';
       seen.push(label);
       const prev = state.hands[label] || { smooth: pts, cursor: pts[8], pinch:false, pinchStart:frame.t_ms, swipeRefX: pts[0].x, swipeRefMs: frame.t_ms, openSince:-1, openArmed:true, fistSince:-1, fistArmed:true };
       const smooth = pts.map((p,idx) => lerp(prev.smooth[idx]||p, p, 0.35));
