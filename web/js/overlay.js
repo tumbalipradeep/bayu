@@ -14,13 +14,20 @@ export class OverlayRenderer {
     this.dpr = 1;
     this.w = 0;
     this.h = 0;
+    this.lite = false;
     this._resize = () => this.resize();
     window.addEventListener('resize', this._resize);
     this.resize();
   }
 
+  setPerfMode(mode) {
+    this.lite = mode === 'lite';
+    this.resize();
+  }
+
   resize() {
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Lite mode: DPR 1 for skeleton layer to save fill-rate.
+    this.dpr = this.lite ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.floor(window.innerWidth * this.dpr);
     const h = Math.floor(window.innerHeight * this.dpr);
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -85,8 +92,9 @@ export class OverlayRenderer {
     if (pts.length !== 21) return;
     const p = (i) => ({ x: pts[i][0] * this.w, y: pts[i][1] * this.h });
 
-    ctx.lineWidth = isPrimary ? 2.5 : 1.8;
-    ctx.strokeStyle = isPrimary ? 'rgba(94,224,255,0.85)' : 'rgba(255,255,255,0.55)';
+    // Bones only: no shadows, no blur.
+    ctx.lineWidth = isPrimary ? 2 : 1.5;
+    ctx.strokeStyle = isPrimary ? 'rgba(94,224,255,0.9)' : 'rgba(255,255,255,0.55)';
     ctx.beginPath();
     for (const [a,b] of CONNECTIONS) {
       const pa = p(a), pb = p(b);
@@ -95,11 +103,12 @@ export class OverlayRenderer {
     }
     ctx.stroke();
 
+    // 21 points only.
     for (let i = 0; i < pts.length; i++) {
       const pt = p(i);
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, i === 8 || i === 4 ? 4 : 3, 0, Math.PI * 2);
-      ctx.fillStyle = (i === 8 || i === 4) ? (isPrimary ? '#5ee0ff' : '#d7f7ff') : 'rgba(255,255,255,0.85)';
+      ctx.arc(pt.x, pt.y, i === 8 || i === 4 ? 3.5 : 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = (i === 8 || i === 4) ? (isPrimary ? '#5ee0ff' : '#d7f7ff') : 'rgba(255,255,255,0.9)';
       ctx.fill();
     }
 

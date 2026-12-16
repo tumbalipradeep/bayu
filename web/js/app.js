@@ -20,7 +20,7 @@ const overlay = new OverlayRenderer(overlayCanvas);
 let scene = null;
 let ui = null;
 
-const APP_VERSION = '0.2.1-stage-b';
+const APP_VERSION = '0.3.0-stage-b';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -38,13 +38,25 @@ const runtime = {
   trackingError: '',
   gestureEngine: 'none',
   delegate: 'none',
+  delegateReason: '',
   inferenceMs: 0,
   lastGesture: null,
   lastPrimary: null,
   lastHands: [],
   lastCursor: null,
   lastGestures: [],
-  standModeActive: false
+  standModeActive: false,
+  // detection interpolation
+  prevHands: [],
+  prevCursor: null,
+  prevDetTs: 0,
+  lastDetTs: 0,
+  detIntervalMs: 100,
+  // adaptive perf
+  slowInferenceCount: 0,
+  fastInferenceCount: 0,
+  adapted: false,
+  adaptLevel: 0
 };
 
 function applyDeviceMode() {
@@ -101,12 +113,20 @@ async function ensureTracking() {
       ui.setGestureStatus('Loading hand tracking…', false);
       const eng = await initGestureEngine();
       runtime.gestureEngine = eng.engine;
+      tracker.onResult(onTrackingResult);
       const info = await tracker.init({ perfMode: runtime.perfMode });
       runtime.delegate = info.delegate;
+      runtime.delegateReason = info.delegateReason || '';
+      runtime.detIntervalMs = 1000 / (info.inferenceFps || 10);
       runtime.trackingReady = true;
       runtime.trackingError = '';
+      overlay.setPerfMode(runtime.perfMode);
+      const reason = runtime.delegateReason ? ` (${runtime.delegateReason})` : '';
       ui.setGestureStatus('Hand tracking ready. Show your hand.', true);
-      showToast(`Hand tracking: ${info.delegate} · ${eng.engine}`);
+      showToast(`Hand tracking: ${info.delegate}${reason} · ${eng.engine}`);
+      if (runtime.delegate === 'CPU' && runtime.delegateReason) {
+        console.warn('MediaPipe GPU delegate failed, using CPU:', runtime.delegateReason);
+      }
     } catch (err) {
       console.error('Hand tracking init failed', err);
       runtime.trackingReady = false;
@@ -267,9 +287,9 @@ function onSettingsChange(key, value) {
   if (key === 'deviceMode' || key === 'perfMode') {
     applyDeviceMode();
     ui.syncSettings(settings.all());
-    // Keep look hint/menu in sync
+    tracker.setPerfMode?.(runtime.perfMode);
+    overlay?.setPerfMode?.(runtime.perfMode);
     if (runtime.started) {
-      // Restart camera if perf/device changed because constraints differ.
       showToast('Applying mode change…');
       startCamera(false);
     } else {
@@ -347,15 +367,17 @@ function updateDebug(frameMs) {
   const v = scene?.getDebugInfo();
   const g = runtime.lastGesture;
   const hands = (runtime.lastHands || []).map(h => `${h.label}${h.pinch?' pinch':''}${h.openPalm?' palm':''}${h.fist?' fist':''}`).join(', ') || 'none';
+  const det = tracker.getDetectorSize ? tracker.getDetectorSize() : {w:0,h:0};
+  const delegateReason = (runtime.delegateReason || '').slice(0, 80);
+  const detFps = tracker.targetIntervalMs ? (1000 / tracker.targetIntervalMs).toFixed(0) : '?';
   const lines = [
     `v: ${APP_VERSION}  fps: ${runtime.fps.toFixed(0)}  frame: ${frameMs.toFixed(1)} ms`,
-    `device: ${runtime.deviceKind}  perf: ${runtime.perfMode}`,
+    `device: ${runtime.deviceKind}  perf: ${runtime.perfMode}${runtime.adapted ? ` (adapted L${runtime.adaptLevel})` : ''}`,
     `camera: ${info ? `${info.facingMode}${info.mirrored ? ' mirrored' : ''} ${info.width}x${info.height}` : 'not started'}`,
     `motion: ${runtime.motionPermission} / ${v?.motion ? 'active' : 'idle'}  stand: ${runtime.standModeActive ? 'on' : 'off'}`,
-    `view: yaw ${v?.yaw.toFixed(2)} pitch ${v?.pitch.toFixed(2)} zoom ${v?.zoom.toFixed(2)}`,
-    `bg: ${v?.background}  skel: ${settings.get('showSkeleton') ? 'on' : 'off'}  leftHand: ${settings.get('leftHandMode') ? 'on' : 'off'}`,
-    `track: ${runtime.trackingReady ? 'ready' : (runtime.trackingError ? 'error' : 'loading')}  engine: ${runtime.gestureEngine}  delegate: ${runtime.delegate}`,
-    `inference: ${runtime.inferenceMs.toFixed(1)} ms  hands: ${hands}`,
+    `track: ${runtime.trackingReady ? 'ready' : (runtime.trackingError ? 'error' : 'loading')}  engine: ${runtime.gestureEngine}`,
+    `delegate: ${runtime.delegate}${delegateReason ? ` (${delegateReason})` : ''}`,
+    `inference: ${runtime.inferenceMs.toFixed(1)} ms  det: ${det.w}x${det.h}@${detFps}fps  hands: ${runtime.lastHands.length}`,
     `gesture: ${g?.primary || 'none'}  all: ${(g?.gestures||[]).join(',') || '-'}`
   ];
   ui.setDebugLines(lines);
@@ -384,11 +406,11 @@ function mapHandsForDisplay(rawHands, mirrored) {
   });
 }
 
-function runTracking(now) {
-  if (!runtime.started || !runtime.trackingReady) return;
-  const res = tracker.detect(camera.getVideo(), now);
-  if (res.skipped) return;
+function onTrackingResult(res) {
+  const now = performance.now();
   runtime.inferenceMs = res.inferenceMs || 0;
+  runtime.delegate = tracker.getDelegate();
+  runtime.delegateReason = tracker.getDelegateReason();
   const mirrored = !!runtime.cameraInfo?.mirrored;
   const frame = {
     t_ms: now,
@@ -399,14 +421,20 @@ function runTracking(now) {
   };
   const out = processFrame(frame);
   runtime.lastGesture = out;
-  // Merge engine output (gestures/cursor/palm) with display landmarks.
   const displayHands = mapHandsForDisplay(res.hands || [], mirrored);
   const byLabel = new Map((out.hands || []).map(h => [h.label, h]));
-  runtime.lastHands = displayHands.map(h => ({ ...h, ...(byLabel.get(h.label) || {}) }));
-  // include any engine-only hands (unlikely)
+  const merged = displayHands.map(h => ({ ...h, ...(byLabel.get(h.label) || {}) }));
   for (const h of (out.hands || [])) {
-    if (!runtime.lastHands.find(x => x.label === h.label)) runtime.lastHands.push(h);
+    if (!merged.find(x => x.label === h.label)) merged.push(h);
   }
+
+  // save previous for interpolation
+  runtime.prevHands = runtime.lastHands || [];
+  runtime.prevCursor = runtime.lastCursor;
+  runtime.prevDetTs = runtime.lastDetTs || now;
+  runtime.lastDetTs = now;
+
+  runtime.lastHands = merged;
   runtime.lastGestures = out.gestures || [];
   runtime.gestureEngine = out.engine || runtime.gestureEngine;
   const primary = pickPrimaryHand(runtime.lastHands);
@@ -419,13 +447,67 @@ function runTracking(now) {
   } else {
     ui.setGestureStatus('No hand detected. Show your hand to the camera.', false);
   }
+
+  adaptivePerfCheck(runtime.inferenceMs);
 }
 
-function renderOverlay() {
+function runTracking(now) {
+  if (!runtime.started || !runtime.trackingReady) return;
+  tracker.tick(camera.getVideo(), now);
+}
+
+function lerp(a,b,t){ return a + (b-a)*t; }
+function lerpPt(a,b,t){ return [lerp(a[0],b[0],t), lerp(a[1],b[1],t), lerp((a[2]||0),(b[2]||0),t)]; }
+
+function interpolateHands(now) {
+  const hands = runtime.lastHands || [];
+  const prev = runtime.prevHands || [];
+  if (!hands.length) return { hands: [], cursor: null };
+  const dt = runtime.lastDetTs - runtime.prevDetTs;
+  if (!dt || dt <= 0 || !prev.length) return { hands, cursor: runtime.lastCursor };
+  // extrapolate slightly toward next expected frame for lower perceived latency
+  const t = Math.max(0, Math.min(1.3, (now - runtime.lastDetTs) / dt));
+  const byLabel = new Map(prev.map(h => [h.label, h]));
+  const interp = hands.map(h => {
+    const p = byLabel.get(h.label);
+    if (!p || !p.landmarks || !h.landmarks || p.landmarks.length !== h.landmarks.length) return h;
+    return {
+      ...h,
+      landmarks: h.landmarks.map((lm, i) => lerpPt(p.landmarks[i], lm, t))
+    };
+  });
+  let cursor = runtime.lastCursor;
+  if (runtime.prevCursor && runtime.lastCursor) cursor = lerpPt(runtime.prevCursor, runtime.lastCursor, t);
+  return { hands: interp, cursor };
+}
+
+function adaptivePerfCheck(inferenceMs) {
+  if (runtime.perfMode !== 'lite') return;
+  if (inferenceMs > 70) { runtime.slowInferenceCount++; runtime.fastInferenceCount = 0; }
+  else if (inferenceMs < 45) { runtime.fastInferenceCount++; runtime.slowInferenceCount = Math.max(0, runtime.slowInferenceCount-1); }
+  // sustained slow: ~3 seconds worth
+  if (runtime.slowInferenceCount >= 20 && runtime.adaptLevel < 2) {
+    runtime.adaptLevel++;
+    runtime.slowInferenceCount = 0;
+    if (runtime.adaptLevel === 1) {
+      tracker.setDetectorSize(256, 192);
+      runtime.adapted = true;
+      showToast('Performance adapted: smaller detection frame.');
+    } else if (runtime.adaptLevel === 2) {
+      // lower rate by increasing interval
+      tracker.targetIntervalMs = Math.max(tracker.targetIntervalMs, 125); // ~8fps
+      runtime.adapted = true;
+      showToast('Performance adapted: lower detection rate.');
+    }
+  }
+}
+
+function renderOverlay(now) {
+  const interp = interpolateHands(now || performance.now());
   overlay.render({
-    hands: runtime.lastHands || [],
+    hands: interp.hands,
     primaryHandLabel: runtime.lastPrimary,
-    cursor: runtime.lastCursor,
+    cursor: interp.cursor,
     showSkeleton: !!settings.get('showSkeleton'),
     gesture: runtime.lastGesture?.primary || null
   });
@@ -451,7 +533,7 @@ function frame(now) {
   runTracking(now);
   scene?.update(dt);
   scene?.render(now);
-  renderOverlay();
+  renderOverlay(now);
   if (settings.get('debug') && (!runtime._lastDebugPaint || now - runtime._lastDebugPaint > 250)) {
     runtime._lastDebugPaint = now;
     updateDebug(runtime.avgFrameMs || runtime.frameMs || dt);

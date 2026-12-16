@@ -9,10 +9,66 @@ impl Pt {
     fn scale(self, s: f32) -> Pt { Pt { x:self.x*s, y:self.y*s, z:self.z*s } }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct LowPass { y: f32, #[allow(dead_code)] a: f32, initialized: bool }
+impl LowPass {
+    fn new() -> Self { Self { y: 0.0, a: 1.0, initialized: false } }
+    fn filter(&mut self, x: f32, alpha: f32) -> f32 {
+        if !self.initialized { self.initialized = true; self.y = x; }
+        else { self.y = alpha * x + (1.0 - alpha) * self.y; }
+        self.y
+    }
+    fn last(&self) -> f32 { self.y }
+}
+
+#[allow(dead_code)]
+fn alpha(cutoff: f32, dt: f32) -> f32 {
+    let tau = 1.0 / (2.0 * std::f32::consts::PI * cutoff.max(0.001));
+    1.0 / (1.0 + tau / dt.max(1e-4))
+}
+
+#[derive(Clone, Copy, Debug)]
+#[allow(dead_code)]
+struct OneEuro {
+    min_cutoff: f32,
+    beta: f32,
+    d_cutoff: f32,
+    x: LowPass,
+    dx: LowPass,
+}
+impl OneEuro {
+    fn new(min_cutoff: f32, beta: f32, d_cutoff: f32) -> Self {
+        Self { min_cutoff, beta, d_cutoff, x: LowPass::new(), dx: LowPass::new() }
+    }
+    fn filter(&mut self, value: f32, dt: f32) -> f32 {
+        let dx = if self.x.initialized { (value - self.x.last()) / dt.max(1e-4) } else { 0.0 };
+        let adx = alpha(self.d_cutoff, dt);
+        let edx = self.dx.filter(dx, adx);
+        let cutoff = self.min_cutoff + self.beta * edx.abs();
+        let ax = alpha(cutoff, dt);
+        self.x.filter(value, ax)
+    }
+}
+
+#[derive(Clone, Debug)]
+struct PtFilter {
+    x: OneEuro, y: OneEuro, z: OneEuro,
+}
+impl PtFilter {
+    fn new(min_cutoff: f32, beta: f32, d_cutoff: f32) -> Self {
+        Self { x: OneEuro::new(min_cutoff,beta,d_cutoff), y: OneEuro::new(min_cutoff,beta,d_cutoff), z: OneEuro::new(min_cutoff,beta,d_cutoff) }
+    }
+    fn filter(&mut self, p: Pt, dt: f32) -> Pt {
+        Pt { x: self.x.filter(p.x, dt), y: self.y.filter(p.y, dt), z: self.z.filter(p.z, dt) }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct HandState {
     smooth: [Pt; 21],
+    lm_filters: Vec<PtFilter>,
     cursor: Pt,
+    cursor_filter: PtFilter,
     pinch: bool,
     pinch_start_ms: f64,
     last_seen_ms: f64,
@@ -84,8 +140,9 @@ pub struct GestureEngine {
     last_open_palm_hold_ms: f64,
     last_fist_ms: f64,
     last_discrete_ms: f64,
-    smooth_alpha: f32,
-    cursor_alpha: f32,
+    min_cutoff: f32,
+    beta: f32,
+    d_cutoff: f32,
 }
 
 #[wasm_bindgen]
@@ -98,8 +155,10 @@ impl GestureEngine {
             last_open_palm_hold_ms: -10000.0,
             last_fist_ms: -10000.0,
             last_discrete_ms: -10000.0,
-            smooth_alpha: 0.35,
-            cursor_alpha: 0.45,
+            // Tuned for low-latency hand tracking: higher beta follows fast movement closely.
+            min_cutoff: 1.2,
+            beta: 0.08,
+            d_cutoff: 1.0,
         }
     }
     pub fn reset(&mut self) { self.hands.clear(); }
@@ -124,7 +183,7 @@ impl GestureEngine {
 
             let prev = self.hands.get(&label).cloned();
             let mut smooth = pts;
-            let mut prev_cursor = pts[8];
+            
             let mut pinch = false;
             let mut pinch_start_ms = frame.t_ms;
             let mut swipe_ref_x = pts[0].x;
@@ -133,13 +192,22 @@ impl GestureEngine {
             let mut open_palm_armed = true;
             let mut fist_since_ms = -1.0f64;
             let mut fist_armed = true;
-            if let Some(p) = prev {
-                for j in 0..21 { smooth[j] = p.smooth[j].lerp(pts[j], self.smooth_alpha); }
-                prev_cursor = p.cursor; pinch = p.pinch; pinch_start_ms = p.pinch_start_ms;
+            let mut lm_filters: Vec<PtFilter>;
+            let mut cursor_filter: PtFilter;
+            let dt_s = if let Some(p) = &prev { ((frame.t_ms - p.last_seen_ms) as f32 / 1000.0).clamp(1.0/120.0, 0.2) } else { 1.0/30.0 };
+            if let Some(mut p) = prev {
+                for j in 0..21 { smooth[j] = p.lm_filters[j].filter(pts[j], dt_s); }
+                pinch = p.pinch; pinch_start_ms = p.pinch_start_ms;
                 if frame.t_ms - p.swipe_ref_ms > 250.0 { swipe_ref_x = p.smooth[0].x; swipe_ref_ms = frame.t_ms; }
                 else { swipe_ref_x = p.swipe_ref_x; swipe_ref_ms = p.swipe_ref_ms; }
                 open_palm_since_ms = p.open_palm_since_ms; open_palm_armed = p.open_palm_armed;
                 fist_since_ms = p.fist_since_ms; fist_armed = p.fist_armed;
+                lm_filters = p.lm_filters;
+                cursor_filter = p.cursor_filter;
+            } else {
+                lm_filters = (0..21).map(|_| PtFilter::new(self.min_cutoff, self.beta, self.d_cutoff)).collect();
+                cursor_filter = PtFilter::new(self.min_cutoff, self.beta, self.d_cutoff);
+                for j in 0..21 { smooth[j] = lm_filters[j].filter(pts[j], dt_s); }
             }
 
             let index_ext = finger_extended(&smooth, 8, 6, 5);
@@ -202,7 +270,7 @@ impl GestureEngine {
             }
 
             let raw_cursor = if pointing { smooth[8] } else { Pt { x: (smooth[4].x + smooth[8].x) * 0.5, y: (smooth[4].y + smooth[8].y) * 0.5, z: (smooth[4].z + smooth[8].z) * 0.5 } };
-            let sm_cursor = prev_cursor.lerp(raw_cursor, self.cursor_alpha);
+            let sm_cursor = cursor_filter.filter(raw_cursor, dt_s);
 
             // swipe (discrete, with cooldown/priority guard)
             let mut swipe: Option<String> = None;
@@ -217,7 +285,7 @@ impl GestureEngine {
                 swipe_ref_ms = frame.t_ms;
             }
 
-            self.hands.insert(label.clone(), HandState { smooth, cursor: sm_cursor, pinch, pinch_start_ms, last_seen_ms: frame.t_ms, swipe_ref_x, swipe_ref_ms, open_palm_since_ms, open_palm_armed, fist_since_ms, fist_armed });
+            self.hands.insert(label.clone(), HandState { smooth, lm_filters, cursor: sm_cursor, cursor_filter, pinch, pinch_start_ms, last_seen_ms: frame.t_ms, swipe_ref_x, swipe_ref_ms, open_palm_since_ms, open_palm_armed, fist_since_ms, fist_armed });
 
             if pinch {
                 pinch_points.push(sm_cursor);
