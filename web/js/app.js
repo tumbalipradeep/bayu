@@ -28,7 +28,7 @@ let panels = null;
 let wallpapers = null;
 let captures = null;
 
-const APP_VERSION = '0.10.3-stage-f';
+const APP_VERSION = '0.10.4-stage-f';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -422,8 +422,7 @@ function pickPrimaryHand(hands) {
 function mapHandsForDisplay(rawHands, mirrored) {
   return (rawHands || []).map((h, i) => {
     let label = (h.label || '').toLowerCase().includes('left') ? 'Left' : (h.label || '').toLowerCase().includes('right') ? 'Right' : (i === 0 ? 'Right' : 'Left');
-    // MediaPipe assumes a mirrored input; the camera frame is raw, so always swap once.
-    label = label === 'Left' ? 'Right' : 'Left';
+    // MediaPipe already reports the physical hand; display mirroring does not change it.
     const landmarks = (h.landmarks || []).map(p => [mirrored ? (1 - p[0]) : p[0], p[1], p[2] || 0]);
     return { ...h, label, landmarks };
   });

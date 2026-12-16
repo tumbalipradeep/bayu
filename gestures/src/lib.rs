@@ -113,14 +113,13 @@ fn finger_curled(pts: &[Pt; 21], tip: usize, pip: usize, _mcp: usize) -> bool {
 fn thumb_extended(pts: &[Pt; 21]) -> bool { dist(pts[4], pts[17]) > dist(pts[3], pts[17]) * 1.05 }
 fn thumb_curled(pts: &[Pt; 21]) -> bool { dist(pts[4], pts[9]) < dist(pts[2], pts[9]) * 1.1 }
 
-fn normalize_hand_label(label: &str, idx: usize, _mirrored: bool) -> String {
+fn normalize_hand_label(label: &str, idx: usize) -> String {
     let l = label.trim().to_lowercase();
-    let assumed = if l.contains("left") { "Left" }
-        else if l.contains("right") { "Right" }
-        else if idx == 0 { "Right" } else { "Left" };
-    // MediaPipe reports handedness assuming a mirrored (selfie) image. Bayu feeds
-    // it the raw, unmirrored camera frame, so swap once to get the real hand.
-    if assumed == "Left" { "Right".to_string() } else { "Left".to_string() }
+    // MediaPipe's handedness already describes the physical hand for the raw
+    // (unmirrored) camera frame we feed it; do not swap it for display mirroring.
+    if l.contains("left") { "Left".to_string() }
+    else if l.contains("right") { "Right".to_string() }
+    else if idx == 0 { "Right".to_string() } else { "Left".to_string() }
 }
 fn normalize_point(p: [f32; 3], mirrored: bool) -> Pt {
     let x = if mirrored { 1.0 - p[0] } else { p[0] };
@@ -177,7 +176,7 @@ impl GestureEngine {
             if h.landmarks.len() != 21 { continue; }
             let mut pts = [Pt { x: 0.0, y: 0.0, z: 0.0 }; 21];
             for j in 0..21 { pts[j] = normalize_point(h.landmarks[j], frame.mirrored); }
-            let label = normalize_hand_label(&h.label, i, frame.mirrored);
+            let label = normalize_hand_label(&h.label, i);
             seen.push(label.clone());
 
             let prev = self.hands.get(&label).cloned();
@@ -569,12 +568,12 @@ mod tests {
     }
 
     #[test]
-    fn handedness_matches_real_hand() {
+    fn handedness_is_not_swapped() {
         let mut eng = GestureEngine::new();
         let hand = base_hand();
         let out = eng.process(&make_frame(100.0, false, vec![("Left", hand.clone())]));
-        assert!(out.contains("\"label\":\"Right\""));
-        let out2 = eng.process(&make_frame(200.0, true, vec![("Left", hand)]));
+        assert!(out.contains("\"label\":\"Left\""));
+        let out2 = eng.process(&make_frame(200.0, true, vec![("Right", hand)]));
         assert!(out2.contains("\"label\":\"Right\""));
     }
 
