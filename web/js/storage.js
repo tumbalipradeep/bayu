@@ -1,7 +1,7 @@
 const KEY = 'bayu.v1';
 
 const DEFAULTS = {
-  version: 1,
+  version: 2,
   deviceMode: 'auto',      // auto | phone | laptop
   perfMode: 'auto',        // auto | lite | high
   cameraFacing: 'auto',    // auto | environment | user | device:<id>
@@ -12,6 +12,7 @@ const DEFAULTS = {
   debug: false,
   weatherCity: '',
   hasOnboarded: false,
+  standMode: 'auto',       // auto | on | off
   layouts: {
     phone: null,
     laptop: null

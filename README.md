@@ -65,10 +65,12 @@ After the first load, the app shell works offline (camera/hand tracking need the
 
 ## Stage (b) — what works now
 
-- Camera passthrough (back/front/webcam selection, permission handling)
+- Camera passthrough (back/front/webcam selection, permission handling) + one-tap front/back flip button
 - Device auto-detect + Lite/High default + manual override
 - Mirrored webcam on laptop; natural back-camera view on phone
+- One-tap camera flip button (front/back), remembered between sessions
 - Phone motion-sensor look-around (permission-gated) + laptop mouse/keyboard look-around
+- Stand mode: auto on front camera (phone) to keep panels fixed; manual toggle in Settings
 - Hand tracking: MediaPipe Hand Landmarker (self-hosted) with **GPU delegate + automatic CPU fallback**
 - Detection runs at throttled rate (Lite ~15fps, High ~24fps) while camera/render stays full-rate
 - Rust/WASM gesture engine (`gestures/`, prebuilt in `web/wasm/`) with JS fallback

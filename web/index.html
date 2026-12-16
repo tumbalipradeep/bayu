@@ -9,6 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="Bayu">
   <meta name="description" content="Bayu - a mixed-reality workspace you control with your hands.">
   <title>Bayu</title>
+  <meta name="app-version" content="0.2.0-stage-b">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
@@ -37,6 +38,7 @@
           <span class="dot" id="statusDot"></span>
           <span id="statusText">Starting…</span>
         </div>
+        <button class="icon-btn" id="btnFlipCamera" type="button" aria-label="Flip camera" title="Flip camera">⇄</button>
         <button class="icon-btn" id="btnRecenter" type="button" aria-label="Recenter view" title="Recenter (R)">◎</button>
         <button class="icon-btn" id="btnMenu" type="button" aria-label="Open menu" title="Menu (M)">☰</button>
       </div>
@@ -118,6 +120,14 @@ inference: -- ms</div>
           <label class="toggle"><input type="checkbox" id="setSkeleton" checked><span>Show hand skeleton</span></label>
           <label class="toggle"><input type="checkbox" id="setSound" checked><span>Sound effects</span></label>
           <label class="toggle"><input type="checkbox" id="setDebug"><span>Debug overlay (FPS / inference / gesture)</span></label>
+          <label class="field" style="margin-top:10px;">
+            <span>Stand mode (phone)</span>
+            <select id="setStandMode">
+              <option value="auto">Auto (recommended for front camera)</option>
+              <option value="on">On (keep panels fixed)</option>
+              <option value="off">Off (use motion look-around)</option>
+            </select>
+          </label>
         </div>
 
         <div class="menu-section">

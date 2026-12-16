@@ -20,6 +20,8 @@ const overlay = new OverlayRenderer(overlayCanvas);
 let scene = null;
 let ui = null;
 
+const APP_VERSION = '0.2.0-stage-b';
+
 const runtime = {
   deviceKind: 'laptop',
   perfMode: 'high',
@@ -41,13 +43,14 @@ const runtime = {
   lastPrimary: null,
   lastHands: [],
   lastCursor: null,
-  lastGestures: []
+  lastGestures: [],
+  standModeActive: false
 };
 
 function applyDeviceMode() {
   runtime.deviceKind = detectDeviceKind();
   runtime.perfMode = resolvePerfMode(runtime.deviceKind);
-  runtime.cameraFacing = defaultFacing(runtime.deviceKind);
+  runtime.cameraFacing = settings.get('cameraFacing') || defaultFacing(runtime.deviceKind);
 
   app.dataset.device = runtime.deviceKind;
   app.dataset.mode = runtime.perfMode;
@@ -62,11 +65,24 @@ function applyDeviceMode() {
     scene.setMode({ deviceKind: runtime.deviceKind, perfMode: runtime.perfMode });
   }
   scene.setBackground(settings.get('background'));
+  applyStandMode(runtime.cameraInfo?.facingMode || runtime.cameraFacing);
 
-  // Gesture indicator placeholder for stage (a)
   ui.setGestureStatus(stageAStatusText(), false);
 
   return perf;
+}
+
+function computeStandModeActive(facingMode) {
+  const pref = settings.get('standMode') || 'auto';
+  if (pref === 'on') return true;
+  if (pref === 'off') return false;
+  // auto: stand mode when using front camera on phone (propped/desk usage)
+  return runtime.deviceKind === 'phone' && facingMode === 'user';
+}
+
+function applyStandMode(facingMode) {
+  runtime.standModeActive = computeStandModeActive(facingMode);
+  scene?.setMotionSuspended(runtime.standModeActive);
 }
 
 function stageAStatusText() {
@@ -102,7 +118,7 @@ async function ensureTracking() {
   return runtime._trackingInit;
 }
 
-async function startCamera(fromUserGesture = false) {
+async function startCamera(fromUserGesture = false, { facingOverride } = {}) {
   ui.setStartBusy(true, 'Starting…');
   ui.setStatus('Requesting camera…', 'warn');
   ui.setHintDetail('Requesting camera permission…');
@@ -115,28 +131,61 @@ async function startCamera(fromUserGesture = false) {
     }
 
     const perf = perfConfig(runtime.perfMode);
-    const facingPref = ui.getCameraSelection ? ui.getCameraSelection() : runtime.cameraFacing;
-    const info = await camera.start({
-      deviceKind: runtime.deviceKind,
-      perfMode: runtime.perfMode,
-      facingPref
-    });
+    const facingPref = facingOverride || (ui.getCameraSelection ? ui.getCameraSelection() : runtime.cameraFacing) || settings.get('cameraFacing') || runtime.cameraFacing;
+    let info;
+    try {
+      info = await camera.start({
+        deviceKind: runtime.deviceKind,
+        perfMode: runtime.perfMode,
+        facingPref
+      });
+    } catch (err) {
+      // If front camera fails, show clear message and fall back to back camera.
+      const triedFront = facingPref === 'user';
+      if (triedFront) {
+        console.warn('Front camera failed, falling back to back camera:', err);
+        showToast('Front camera unavailable. Switching to back camera.');
+        ui.setHintDetail('Front camera failed. Trying back camera…');
+        settings.set('cameraFacing', 'environment');
+        runtime.cameraFacing = 'environment';
+        ui.syncSettings(settings.all());
+        info = await camera.start({
+          deviceKind: runtime.deviceKind,
+          perfMode: runtime.perfMode,
+          facingPref: 'environment'
+        });
+      } else {
+        throw err;
+      }
+    }
+
     runtime.cameraInfo = info;
     runtime.started = true;
+    runtime.cameraFacing = info.facingMode || facingPref;
+
+    // Remember actual choice (front/back) for next session.
+    if (info.facingMode === 'user' || info.facingMode === 'environment') {
+      settings.set('cameraFacing', info.facingMode);
+    } else if (facingPref === 'user' || facingPref === 'environment') {
+      settings.set('cameraFacing', facingPref);
+    }
 
     app.dataset.mirror = info.mirrored ? 'true' : 'false';
+    applyStandMode(info.facingMode);
     ui.setHintVisible(false);
     ui.setStatus('Camera live', 'ok');
     ui.setStartBusy(false, 'Start camera');
 
     await refreshCameraList();
-    // Keep selected value in sync if auto was used
-    if (settings.get('cameraFacing') === 'auto') {
-      ui.el.setCamera.value = 'auto';
-    }
+    // Keep selection in sync
+    ui.syncSettings(settings.all());
 
     updateDebug(0);
-    showToast(`Camera: ${info.facingMode}${info.mirrored ? ' (mirrored)' : ''} · ${perf.label} mode`);
+    const standNote = runtime.standModeActive ? ' · stand mode' : '';
+    showToast(`Camera: ${info.facingMode}${info.mirrored ? ' (mirrored)' : ''} · ${perf.label}${standNote}`);
+    if (info.facingMode === 'user' && runtime.deviceKind === 'phone' && settings.get('standMode') === 'auto') {
+      showToast('Front camera: stand mode on (panels fixed). Change in Settings.');
+    }
 
     // Start hand tracking after camera is live (non-blocking for render loop).
     ensureTracking();
@@ -201,11 +250,21 @@ function showToast(text) {
   showToast._timer = setTimeout(() => { t.style.opacity = '0'; }, 2200);
 }
 
+async function flipCamera() {
+  const current = runtime.cameraInfo?.facingMode || settings.get('cameraFacing') || defaultFacing(runtime.deviceKind);
+  const next = current === 'user' ? 'environment' : 'user';
+  settings.set('cameraFacing', next);
+  runtime.cameraFacing = next;
+  ui.syncSettings(settings.all());
+  if (runtime.started) await startCamera(false, { facingOverride: next });
+  else showToast(`Camera set to ${next === 'user' ? 'front' : 'back'}. Press Start camera.`);
+}
+
 function onSettingsChange(key, value) {
+  if (key === '__flipCamera__') { flipCamera(); return; }
   settings.set(key, value);
 
   if (key === 'deviceMode' || key === 'perfMode') {
-    const prevFacing = runtime.cameraFacing;
     applyDeviceMode();
     ui.syncSettings(settings.all());
     // Keep look hint/menu in sync
@@ -221,6 +280,11 @@ function onSettingsChange(key, value) {
 
   if (key === 'background') {
     scene?.setBackground(value);
+  }
+
+  if (key === 'standMode') {
+    applyStandMode(runtime.cameraInfo?.facingMode || settings.get('cameraFacing'));
+    showToast(runtime.standModeActive ? 'Stand mode: on (panels fixed).' : 'Stand mode: off (motion look-around).');
   }
 
   if (key === 'debug') {
@@ -246,7 +310,7 @@ async function onApplyCamera() {
   settings.set('cameraFacing', value);
   runtime.cameraFacing = value;
   if (runtime.started) {
-    await startCamera(false);
+    await startCamera(false, { facingOverride: value });
   } else {
     showToast('Camera selection saved. Press Start camera.');
   }
@@ -286,9 +350,9 @@ function updateDebug(frameMs) {
   const hands = (runtime.lastHands || []).map(h => `${h.label}${h.pinch?' pinch':''}${h.openPalm?' palm':''}${h.fist?' fist':''}`).join(', ') || 'none';
   const lines = [
     `fps: ${runtime.fps.toFixed(0)}  frame: ${frameMs.toFixed(1)} ms`,
-    `device: ${runtime.deviceKind}  perf: ${runtime.perfMode}`,
+    `device: ${runtime.deviceKind}  perf: ${runtime.perfMode}  v: ${APP_VERSION}`,
     `camera: ${info ? `${info.facingMode}${info.mirrored ? ' mirrored' : ''} ${info.width}x${info.height}` : 'not started'}`,
-    `motion: ${runtime.motionPermission} / ${v?.motion ? 'active' : 'idle'}`,
+    `motion: ${runtime.motionPermission} / ${v?.motion ? 'active' : 'idle'}  stand: ${runtime.standModeActive ? 'on' : 'off'}`,
     `view: yaw ${v?.yaw.toFixed(2)} pitch ${v?.pitch.toFixed(2)} zoom ${v?.zoom.toFixed(2)}`,
     `bg: ${v?.background}  skel: ${settings.get('showSkeleton') ? 'on' : 'off'}  leftHand: ${settings.get('leftHandMode') ? 'on' : 'off'}`,
     `track: ${runtime.trackingReady ? 'ready' : (runtime.trackingError ? 'error' : 'loading')}  engine: ${runtime.gestureEngine}  delegate: ${runtime.delegate}`,

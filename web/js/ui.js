@@ -6,6 +6,7 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
     start: $('btnStart'),
     recenter: $('btnRecenter'),
     recenter2: $('btnRecenter2'),
+    flip: $('btnFlipCamera'),
     menu: $('btnMenu'),
     menuClose: $('btnMenuClose'),
     menuPanel: $('menuPanel'),
@@ -32,6 +33,7 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
     setSkeleton: $('setSkeleton'),
     setSound: $('setSound'),
     setDebug: $('setDebug'),
+    setStandMode: $('setStandMode'),
     setCity: $('setCity'),
     btnApplyCamera: $('btnApplyCamera'),
     btnSaveCity: $('btnSaveCity'),
@@ -41,6 +43,7 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
   el.start.addEventListener('click', onStart);
   el.recenter.addEventListener('click', onRecenter);
   el.recenter2.addEventListener('click', () => { onRecenter(); });
+  el.flip.addEventListener('click', () => onSettingsChange('__flipCamera__', true));
   el.menu.addEventListener('click', () => onToggleMenu());
   el.menuClose.addEventListener('click', () => onToggleMenu(false));
   el.about.addEventListener('click', () => onAbout());
@@ -56,7 +59,8 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
     ['setLeftHand', 'leftHandMode', 'checked'],
     ['setSkeleton', 'showSkeleton', 'checked'],
     ['setSound', 'sound', 'checked'],
-    ['setDebug', 'debug', 'checked']
+    ['setDebug', 'debug', 'checked'],
+    ['setStandMode', 'standMode']
   ];
 
   for (const [id, key, prop] of settingsInputs) {
@@ -142,6 +146,7 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
       el.setSkeleton.checked = !!s.showSkeleton;
       el.setSound.checked = !!s.sound;
       el.setDebug.checked = !!s.debug;
+      el.setStandMode.value = s.standMode || 'auto';
       el.setCity.value = s.weatherCity || '';
     },
 

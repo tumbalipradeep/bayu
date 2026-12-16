@@ -21,6 +21,7 @@ export class SceneView {
 
     this.motionEnabled = false;
     this.motionActive = false;
+    this.motionSuspended = false;
     this._motionHandler = (e) => this._onMotion(e);
 
     this.stars = this._makeStars(140);
@@ -36,6 +37,15 @@ export class SceneView {
     this.resize();
     if (deviceKind === 'phone') this.enableMotion();
     else this.disableMotion();
+  }
+
+  setMotionSuspended(suspended) {
+    this.motionSuspended = !!suspended;
+    if (this.motionSuspended) {
+      this.motionActive = false;
+      this.targetYaw = 0;
+      this.targetPitch = 0;
+    }
   }
 
   setBackground(mode) {
@@ -158,7 +168,7 @@ export class SceneView {
   }
 
   _onMotion(e) {
-    if (this.deviceKind !== 'phone') return;
+    if (this.deviceKind !== 'phone' || this.motionSuspended) return;
     // gamma: left-right tilt (-90..90), beta: front-back (-180..180)
     if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
     const g = clamp(e.gamma, -45, 45);
