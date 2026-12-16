@@ -24,7 +24,7 @@ let ui = null;
 let disc = null;
 let panels = null;
 
-const APP_VERSION = '0.5.0-stage-d';
+const APP_VERSION = '0.6.0-stage-d';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -456,13 +456,14 @@ function onTrackingResult(res) {
     ui.setGestureStatus('No hand detected. Show your hand to the camera.', false);
   }
 
-  // Open-palm hold opens the app disc anchored to the palm.
-  if (g === 'open_palm_hold' && disc) {
-    const palm = primary?.palmCenter || runtime.lastHands[0]?.palmCenter;
+  // Open-palm hold opens the app disc and locks it at the palm position.
+  if (g === 'open_palm_hold' && disc && !disc.open) {
+    const holder = runtime.lastHands.find(h => h.openPalm) || primary || runtime.lastHands[0];
+    const palm = holder?.palmCenter;
     const at = palm && Number.isFinite(palm[0]) && Number.isFinite(palm[1])
       ? { x: palm[0], y: palm[1] }
       : { x: 0.5, y: 0.5 };
-    disc.show(at);
+    disc.show(at, holder?.label || null);
   }
 
   adaptivePerfCheck(runtime.inferenceMs);
@@ -548,11 +549,28 @@ function renderOverlay(now) {
   }
 
   if (disc) {
+    const hands = interp.hands || [];
+    let tipHand = null;
+    if (disc.open) {
+      // Two-hand: the hand that is not holding the disc drives the pointer.
+      const others = hands.filter(h => h.label !== disc.holderLabel);
+      tipHand = others.find(h => h.pointing) || others[0] || null;
+    }
+    if (!tipHand) tipHand = hands.find(h => h.pointing) || hands[0] || null;
+    const lm = tipHand?.landmarks?.[8];
+    const indexTip = lm ? { x: lm[0], y: lm[1] } : null;
+
     disc.update({
-      cursor: cursorNorm,
+      indexTip,
       pinch: !!primaryHand?.pinch,
       pinchStart: gestures.includes('pinch_start'),
-      fistGesture: gestures.includes('fist_gesture')
+      fistGesture: gestures.includes('fist_gesture'),
+      handsPresent: hands.length > 0,
+      trackingActive: runtime.trackingReady,
+      swipe: gestures.includes('swipe_left') ? 'left' : gestures.includes('swipe_right') ? 'right' : null,
+      debug: !!settings.get('discDebug'),
+      effects: settings.get('effects'),
+      perfMode: runtime.perfMode
     });
   }
 }

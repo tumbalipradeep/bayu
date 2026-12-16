@@ -13,112 +13,274 @@ const APPS = [
   { id: 'settings', label: 'Settings', icon: '⚙' }
 ];
 
+const PAGE_SIZE = 8;
+const TAU = Math.PI * 2;
+const DWELL_MS = 500;
+const GRACE_MS = 1000;
+
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function angDiffDeg(a, b) {
+  let d = (a - b) % 360;
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  return d;
+}
+
+function drawRune(ctx, x, y, angle, size, rng) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  const pts = [];
+  for (let i = 0; i < 4; i++) pts.push([(rng() * 2 - 1) * size, (rng() * 2 - 1) * size]);
+  const strokes = 2 + Math.floor(rng() * 3);
+  ctx.beginPath();
+  for (let i = 0; i < strokes; i++) {
+    const a = pts[Math.floor(rng() * 4)];
+    const b = pts[Math.floor(rng() * 4)];
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function makeRingTexture({ size, radiusFrac, ticks, glyphs, color, seed, dotEvery }) {
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  const cx = size / 2, cy = size / 2;
+  const radius = size * radiusFrac;
+  const rng = mulberry32(seed);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = Math.max(1, size * 0.0022);
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, TAU);
+  ctx.stroke();
+  ctx.globalAlpha = 0.55;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - size * 0.014, 0, TAU);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  for (let i = 0; i < ticks; i++) {
+    const a = (i / ticks) * TAU;
+    const len = i % 6 === 0 ? size * 0.024 : size * 0.011;
+    const r0 = radius + size * 0.004;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * (r0 + len), cy + Math.sin(a) * (r0 + len));
+    ctx.stroke();
+    if (dotEvery && i % dotEvery === 0) {
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * (radius - size * 0.03), cy + Math.sin(a) * (radius - size * 0.03), size * 0.004, 0, TAU);
+      ctx.fill();
+    }
+  }
+  for (let i = 0; i < glyphs; i++) {
+    const a = ((i + 0.5) / glyphs) * TAU;
+    const gr = radius - size * 0.055;
+    drawRune(ctx, cx + Math.cos(a) * gr, cy + Math.sin(a) * gr, a + Math.PI / 2, size * 0.016, rng);
+  }
+  return c.toDataURL('image/png');
+}
+
 export class AppDisc {
   constructor({ onSelect, onClose, onRequestSettings }) {
     this.onSelect = onSelect;
     this.onClose = onClose;
     this.onRequestSettings = onRequestSettings;
+
     this.open = false;
-    this.center = { x: 0.5, y: 0.5 }; // normalized
-    this.radius = 132;
+    this.launching = false;
+    this.center = { x: 0.5, y: 0.5 };
+    this.holderLabel = null;
+    this.page = 0;
+    this.pages = [];
+    for (let i = 0; i < APPS.length; i += PAGE_SIZE) this.pages.push(APPS.slice(i, i + PAGE_SIZE));
+    this.pageApps = [];
+
+    this.r = 150;
+    this.cx = 0;
+    this.cy = 0;
     this.itemSize = 58;
+
     this.hoverId = null;
     this.hoverSince = 0;
-    this.dwellMs = 850;
-    this.lastSelectMs = 0;
-    this.lastOpenMs = 0;
-    this.autoCloseMs = 5000;
-    this.lastInteractMs = 0;
-    this.cursor = null; // normalized
-    this.pinchWas = false;
+    this.hoverSource = null;
+    this.progress = 0;
+
+    this.tip = null;
+    this.trail = [];
+    this.tipTrail = [];
+    this.particles = [];
+    this.lastPageMs = 0;
+
+    this.sawHand = false;
+    this.lastHandMs = 0;
+
+    this.effectsPref = 'auto';
+    this.perfMode = 'high';
+    this.effects = 'high';
+    this.maxParticles = 80;
+
+    this.debug = false;
+    this.debugAngle = null;
+    this.debugDist = 0;
 
     this.root = document.createElement('div');
     this.root.className = 'app-disc';
     this.root.hidden = true;
     this.root.innerHTML = `
-      <div class="disc-ring" aria-label="App disc" role="menu">
-        <button class="disc-center" type="button" data-app="close" aria-label="Close disc">
+      <div class="disc-stage">
+        <div class="disc-ring ring-outer"><div class="disc-ring-img"></div></div>
+        <div class="disc-ring ring-mid"><div class="disc-ring-img"></div></div>
+        <div class="disc-ring ring-inner"><div class="disc-ring-img"></div></div>
+        <svg class="disc-draw" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="96"></circle></svg>
+        <canvas class="disc-fx" aria-hidden="true"></canvas>
+        <div class="disc-items"></div>
+        <button class="disc-center" type="button" aria-label="Close app disc">
           <span class="disc-center-dot"></span>
           <span class="disc-center-label">Close</span>
         </button>
+        <div class="disc-page">
+          <button class="disc-page-btn" type="button" data-page="-1" aria-label="Previous page">‹</button>
+          <div class="disc-dots"></div>
+          <button class="disc-page-btn" type="button" data-page="1" aria-label="Next page">›</button>
+        </div>
       </div>
     `;
-    this.ring = this.root.querySelector('.disc-ring');
-    this.centerBtn = this.root.querySelector('.disc-center');
-    this.centerBtn.addEventListener('click', () => this.hide('center'));
+    document.body.appendChild(this.root);
 
-    this.items = [];
-    for (let i = 0; i < APPS.length; i++) {
-      const app = APPS[i];
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'disc-item';
-      btn.dataset.app = app.id;
-      btn.setAttribute('role', 'menuitem');
-      btn.innerHTML = `<span class="disc-icon">${app.icon}</span><span class="disc-label">${app.label}</span>`;
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.select(app.id);
-      });
-      btn.addEventListener('pointerenter', () => { this.hoverId = app.id; this.hoverSince = performance.now(); this.lastInteractMs = performance.now(); this._syncHover(); });
-      btn.addEventListener('pointerleave', () => { if (this.hoverId === app.id) { this.hoverId = null; this._syncHover(); } });
-      this.ring.appendChild(btn);
-      this.items.push({ ...app, el: btn });
+    this.stage = this.root.querySelector('.disc-stage');
+    this.itemsHost = this.root.querySelector('.disc-items');
+    this.fx = this.root.querySelector('.disc-fx');
+    this.fxCtx = this.fx.getContext('2d');
+    this.centerBtn = this.root.querySelector('.disc-center');
+    this.pageRow = this.root.querySelector('.disc-page');
+    this.dots = this.root.querySelector('.disc-dots');
+    this.centerBtn.addEventListener('click', () => this.hide('center'));
+    for (const b of this.root.querySelectorAll('.disc-page-btn')) {
+      b.addEventListener('click', (e) => { e.stopPropagation(); this.changePage(Number(b.dataset.page)); });
     }
 
-    // prevent page scroll/selection weirdness
+    this.itemsById = {};
+    for (const app of APPS) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'disc-item';
+      el.dataset.app = app.id;
+      el.setAttribute('aria-label', app.label);
+      el.innerHTML = `
+        <span class="disc-icon">${app.icon}</span>
+        <span class="disc-label">${app.label}</span>
+        <svg class="disc-progress" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"></circle></svg>
+      `;
+      el.addEventListener('click', (e) => { e.stopPropagation(); this.select(app.id); });
+      el.addEventListener('pointerenter', () => {
+        if (!this.open || this.launching) return;
+        this.setHover(app.id, 'mouse');
+      });
+      this.itemsHost.appendChild(el);
+      const circle = el.querySelector('.disc-progress circle');
+      circle.style.strokeDasharray = String(TAU * 46);
+      circle.style.strokeDashoffset = String(TAU * 46);
+      this.itemsById[app.id] = { app, el, circle, lastP: -1 };
+    }
+
     this.root.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.addEventListener('click', (e) => { if (e.target === this.root) this.hide('backdrop'); });
-    document.body.appendChild(this.root);
+
+    this.setEffects('auto', 'high');
+    this._buildTextures();
+    window.addEventListener('resize', () => { if (this.open) this.layout(); });
+
+    this._fxRaf = 0;
+    this._fxRunning = false;
+    this._lastFx = 0;
+    this._spawnAcc = 0;
+    this._closeTimer = null;
   }
 
-  layout() {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const r = Math.min(this.radius, vw * 0.28, vh * 0.28);
-    const cx = Math.max(r + 16, Math.min(vw - r - 16, this.center.x * vw));
-    const cy = Math.max(r + 16, Math.min(vh - r - 16, this.center.y * vh));
-    this.ring.style.left = cx + 'px';
-    this.ring.style.top = cy + 'px';
-    this.ring.style.width = (r * 2) + 'px';
-    this.ring.style.height = (r * 2) + 'px';
-    const n = this.items.length;
-    for (let i = 0; i < n; i++) {
-      const a = (-Math.PI / 2) + (i * (Math.PI * 2 / n));
-      const ix = r + Math.cos(a) * (r - this.itemSize * 0.45) - this.itemSize / 2;
-      const iy = r + Math.sin(a) * (r - this.itemSize * 0.45) - this.itemSize / 2;
-      const el = this.items[i].el;
-      el.style.left = ix + 'px';
-      el.style.top = iy + 'px';
-      el.style.width = this.itemSize + 'px';
-      el.style.height = this.itemSize + 'px';
+  _buildTextures() {
+    const size = 448;
+    const layers = [
+      ['.ring-outer', { radiusFrac: 0.48, ticks: 84, glyphs: 26, color: 'rgba(94,224,255,0.55)', seed: 1337, dotEvery: 7 }],
+      ['.ring-mid', { radiusFrac: 0.40, ticks: 56, glyphs: 18, color: 'rgba(255,255,255,0.34)', seed: 4242, dotEvery: 0 }],
+      ['.ring-inner', { radiusFrac: 0.32, ticks: 40, glyphs: 12, color: 'rgba(94,224,255,0.62)', seed: 9001, dotEvery: 5 }]
+    ];
+    for (const [sel, opts] of layers) {
+      const el = this.root.querySelector(`${sel} .disc-ring-img`);
+      el.style.backgroundImage = `url("${makeRingTexture({ size, ...opts })}")`;
     }
   }
 
-  show(atNorm) {
-    if (atNorm && Number.isFinite(atNorm.x) && Number.isFinite(atNorm.y)) {
-      this.center = { x: atNorm.x, y: atNorm.y };
-    }
+  setEffects(pref, perfMode) {
+    this.effectsPref = pref || 'auto';
+    this.perfMode = perfMode || 'high';
+    this.effects = this.effectsPref === 'auto'
+      ? (this.perfMode === 'lite' ? 'low' : 'high')
+      : this.effectsPref;
+    this.maxParticles = this.effects === 'high' ? 80 : 30;
+    this.root.dataset.effects = this.effects;
+    if (this.particles.length > this.maxParticles) this.particles.length = this.maxParticles;
+  }
+
+  show(atNorm, holderLabel) {
+    if (this.open) return;
     this.open = true;
-    this.root.hidden = false;
-    this.root.classList.add('open');
-    this.lastOpenMs = performance.now();
-    this.lastInteractMs = performance.now();
+    this.launching = false;
+    this.holderLabel = holderLabel || null;
+    if (atNorm && Number.isFinite(atNorm.x) && Number.isFinite(atNorm.y)) {
+      this.center = { x: clamp(atNorm.x, 0, 1), y: clamp(atNorm.y, 0, 1) };
+    }
+    this.page = 0;
+    this.sawHand = false;
+    this.lastHandMs = performance.now();
+    this.tip = null;
+    this.trail = [];
+    this.tipTrail = [];
+    this.particles = [];
     this.hoverId = null;
     this.hoverSince = 0;
-    this.pinchWas = false;
+    this.hoverSource = null;
+    this.progress = 0;
+    this.lastPageMs = 0;
+
+    clearTimeout(this._closeTimer);
+    this.root.hidden = false;
+    this.root.classList.remove('closing');
     this.layout();
-    this._syncHover();
+    this.renderPage();
+    void this.stage.offsetWidth;
+    requestAnimationFrame(() => { if (this.open) this.root.classList.add('open'); });
+    this.startFx();
   }
 
   hide(reason) {
     if (!this.open) return;
     this.open = false;
     this.root.classList.remove('open');
-    this.root.hidden = true;
-    this.hoverId = null;
-    this._syncHover();
-    if (this.onClose) this.onClose(reason || 'close');
+    this.root.classList.add('closing');
+    this.setHover(null);
+    clearTimeout(this._closeTimer);
+    this._closeTimer = setTimeout(() => {
+      this.root.hidden = true;
+      this.root.classList.remove('closing');
+      this.stopFx();
+      this.onClose?.(reason || 'close');
+    }, 190);
   }
 
   toggle(atNorm) {
@@ -126,94 +288,376 @@ export class AppDisc {
     else this.show(atNorm || { x: 0.5, y: 0.5 });
   }
 
-  containsPoint(clientX, clientY) {
-    const r = this.ring.getBoundingClientRect();
-    const dx = clientX - (r.left + r.width / 2);
-    const dy = clientY - (r.top + r.height / 2);
-    return Math.hypot(dx, dy) <= (r.width / 2 + 10);
+  layout() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const r = Math.max(90, Math.min(190, Math.min(vw, vh) * 0.28));
+    const cx = clamp(this.center.x * vw, r + 12, vw - r - 12);
+    const cy = clamp(this.center.y * vh, r + 12, vh - r - 44);
+    this.r = r;
+    this.cx = cx;
+    this.cy = cy;
+    this.stage.style.left = `${cx}px`;
+    this.stage.style.top = `${cy}px`;
+    this.stage.style.width = `${r * 2}px`;
+    this.stage.style.height = `${r * 2}px`;
+
+    this.itemSize = Math.round(clamp(r * 0.38, 48, 66));
+    const centerSize = Math.round(clamp(r * 0.5, 64, 82));
+    this.centerBtn.style.width = `${centerSize}px`;
+    this.centerBtn.style.height = `${centerSize}px`;
+
+    const dpr = this.effects === 'high' ? Math.min(window.devicePixelRatio || 1, 1.5) : 1;
+    this.fxScale = dpr;
+    this.fx.width = Math.round(r * 2 * dpr);
+    this.fx.height = Math.round(r * 2 * dpr);
+
+    if (this.open) this.positionItems();
+  }
+
+  positionItems() {
+    const n = this.pageApps.length || 1;
+    const step = 360 / n;
+    const ringR = this.r * 0.78;
+    for (let i = 0; i < this.pageApps.length; i++) {
+      const app = this.pageApps[i];
+      const it = this.itemsById[app.id];
+      if (!it) continue;
+      const a = (-90 + i * step) * Math.PI / 180;
+      const x = this.r + Math.cos(a) * ringR;
+      const y = this.r + Math.sin(a) * ringR;
+      it.el.style.width = `${this.itemSize}px`;
+      it.el.style.height = `${this.itemSize}px`;
+      it.el.style.left = `${x - this.itemSize / 2}px`;
+      it.el.style.top = `${y - this.itemSize / 2}px`;
+      it.el.style.setProperty('--d', `${0.06 + i * 0.025}s`);
+    }
+  }
+
+  renderPage() {
+    this.pageApps = this.pages[this.page] || [];
+    const ids = new Set(this.pageApps.map((a) => a.id));
+    for (const app of APPS) {
+      const it = this.itemsById[app.id];
+      it.el.hidden = !ids.has(app.id);
+      it.el.classList.remove('hover', 'launch');
+    }
+    this.hoverId = null;
+    this.hoverSince = 0;
+    this.hoverSource = null;
+    this.progress = 0;
+    this.updateProgressUI();
+    this.positionItems();
+
+    this.dots.textContent = '';
+    for (let i = 0; i < this.pages.length; i++) {
+      const d = document.createElement('span');
+      d.className = 'disc-dot' + (i === this.page ? ' active' : '');
+      this.dots.appendChild(d);
+    }
+    this.pageRow.hidden = this.pages.length < 2;
+  }
+
+  changePage(dir) {
+    if (this.pages.length < 2) return;
+    this.page = (this.page + dir + this.pages.length) % this.pages.length;
+    this.renderPage();
+  }
+
+  setHover(id, source) {
+    if (this.hoverId === id) {
+      if (source && this.hoverSource !== source) this.hoverSource = source;
+      return;
+    }
+    if (this.hoverId && this.itemsById[this.hoverId]) this.itemsById[this.hoverId].el.classList.remove('hover');
+    this.hoverId = id;
+    this.hoverSince = id ? performance.now() : 0;
+    this.hoverSource = id ? (source || null) : null;
+    this.progress = 0;
+    if (id && this.itemsById[id]) this.itemsById[id].el.classList.add('hover');
+  }
+
+  updateProgressUI() {
+    for (const id in this.itemsById) {
+      const it = this.itemsById[id];
+      const p = id === this.hoverId ? this.progress : 0;
+      if (Math.abs(p - it.lastP) < 0.02) continue;
+      it.lastP = p;
+      it.circle.style.strokeDashoffset = String(TAU * 46 * (1 - p));
+    }
   }
 
   select(id) {
-    const now = performance.now();
-    if (now - this.lastSelectMs < 500) return;
-    this.lastSelectMs = now;
-    if (id === 'close') { this.hide('center'); return; }
-    this.hide('select');
-    if (id === 'settings' && this.onRequestSettings) {
-      this.onRequestSettings();
+    if (this.launching) return;
+    const it = this.itemsById[id];
+    if (!it) {
+      if (id === 'settings' && this.onRequestSettings) this.onRequestSettings();
       return;
     }
-    if (this.onSelect) this.onSelect(id);
+    this.launching = true;
+    it.el.classList.add('launch');
+    this.burst(id, this.effects === 'high' ? 18 : 9);
+    setTimeout(() => {
+      this.hide('select');
+      if (id === 'settings' && this.onRequestSettings) this.onRequestSettings();
+      else this.onSelect?.(id);
+    }, 170);
   }
 
-  _syncHover() {
-    for (const item of this.items) {
-      item.el.classList.toggle('hover', item.id === this.hoverId);
+  burst(id, count) {
+    const idx = this.pageApps.findIndex((a) => a.id === id);
+    if (idx < 0) return;
+    const n = this.pageApps.length;
+    const a = (-90 + idx * (360 / n)) * Math.PI / 180;
+    const bx = this.r + Math.cos(a) * this.r * 0.78;
+    const by = this.r + Math.sin(a) * this.r * 0.78;
+    for (let i = 0; i < count && this.particles.length < this.maxParticles; i++) {
+      const ang = Math.random() * TAU;
+      const sp = 40 + Math.random() * 120;
+      this.particles.push({
+        x: bx, y: by,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp,
+        life: 320 + Math.random() * 420,
+        max: 740,
+        size: 1 + Math.random() * 2.2,
+        color: Math.random() < 0.6 ? 'cyan' : 'white'
+      });
     }
   }
 
-  _itemAtCursor(cursorNorm) {
-    if (!cursorNorm) return null;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const x = cursorNorm.x * vw;
-    const y = cursorNorm.y * vh;
-    const el = document.elementFromPoint(x, y);
-    if (!el) return null;
-    const btn = el.closest?.('.disc-item');
-    if (btn && this.root.contains(btn)) return btn.dataset.app || null;
-    const center = el.closest?.('.disc-center');
-    if (center && this.root.contains(center)) return 'close';
-    return null;
+  startFx() {
+    if (this._fxRunning) return;
+    this._fxRunning = true;
+    this._lastFx = performance.now();
+    const loop = () => {
+      if (!this._fxRunning) return;
+      const now = performance.now();
+      const dt = Math.min(50, now - this._lastFx);
+      this._lastFx = now;
+      this.stepFx(dt);
+      this.drawFx();
+      this._fxRaf = requestAnimationFrame(loop);
+    };
+    this._fxRaf = requestAnimationFrame(loop);
+  }
+
+  stopFx() {
+    this._fxRunning = false;
+    if (this._fxRaf) cancelAnimationFrame(this._fxRaf);
+    this._fxRaf = 0;
+  }
+
+  stepFx(dt) {
+    const rate = this.effects === 'high' ? 55 : 16;
+    this._spawnAcc += (dt / 1000) * rate;
+    while (this._spawnAcc >= 1 && this.particles.length < this.maxParticles) {
+      this._spawnAcc -= 1;
+      const a = Math.random() * TAU;
+      const rr = this.r * (0.52 + Math.random() * 0.5);
+      const out = 14 + Math.random() * 42;
+      this.particles.push({
+        x: this.r + Math.cos(a) * rr,
+        y: this.r + Math.sin(a) * rr,
+        vx: Math.cos(a) * out + (Math.random() - 0.5) * 18,
+        vy: Math.sin(a) * out + (Math.random() - 0.5) * 18,
+        life: 520 + Math.random() * 900,
+        max: 1420,
+        size: 0.6 + Math.random() * 1.8,
+        color: Math.random() < 0.55 ? 'cyan' : 'white'
+      });
+    }
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt / 1000;
+      p.y += p.vy * dt / 1000;
+      p.vx *= 0.985;
+      p.vy *= 0.985;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    const now = performance.now();
+    while (this.trail.length && now - this.trail[0].t > 240) this.trail.shift();
+  }
+
+  drawFx() {
+    const ctx = this.fxCtx;
+    const s = this.fxScale;
+    const size = this.r * 2;
+    ctx.setTransform(s, 0, 0, s, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+
+    for (const p of this.particles) {
+      const a = clamp(p.life / p.max, 0, 1);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color === 'cyan' ? 'rgba(94,224,255,1)' : 'rgba(235,252,255,1)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    if (this.tip) {
+      const t = this.tip;
+      if (this.effects === 'high') {
+        for (let i = 0; i < this.trail.length; i++) {
+          const tr = this.trail[i];
+          const a = (i + 1) / this.trail.length;
+          ctx.globalAlpha = a * 0.5;
+          ctx.fillStyle = 'rgba(94,224,255,1)';
+          ctx.beginPath();
+          ctx.arc(tr.x, tr.y, 2 + a * 3, 0, TAU);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        const g = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, 20);
+        g.addColorStop(0, 'rgba(235,252,255,0.95)');
+        g.addColorStop(0.35, 'rgba(94,224,255,0.55)');
+        g.addColorStop(1, 'rgba(94,224,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, 20, 0, TAU);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(94,224,255,0.85)';
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, 8, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(240,253,255,0.95)';
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, 3, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    if (this.debug) this.drawDebug(ctx);
+  }
+
+  drawDebug(ctx) {
+    const n = this.pageApps.length || 1;
+    const step = 360 / n;
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.font = '10px ui-monospace, monospace';
+    for (let i = 0; i < n; i++) {
+      const a = (-90 + i * step + step / 2) * Math.PI / 180;
+      ctx.strokeStyle = 'rgba(255,90,120,0.55)';
+      ctx.beginPath();
+      ctx.moveTo(this.r, this.r);
+      ctx.lineTo(this.r + Math.cos(a) * this.r * 0.96, this.r + Math.sin(a) * this.r * 0.96);
+      ctx.stroke();
+      const la = (-90 + i * step) * Math.PI / 180;
+      ctx.fillStyle = 'rgba(255,140,160,0.8)';
+      ctx.fillText(String(i), this.r + Math.cos(la) * this.r * 0.5 - 3, this.r + Math.sin(la) * this.r * 0.5 + 3);
+    }
+    if (this.debugAngle !== null) {
+      const a = this.debugAngle * Math.PI / 180;
+      ctx.strokeStyle = 'rgba(120,255,170,0.95)';
+      ctx.beginPath();
+      ctx.moveTo(this.r, this.r);
+      ctx.lineTo(this.r + Math.cos(a) * this.r * 0.9, this.r + Math.sin(a) * this.r * 0.9);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(160,255,200,0.95)';
+      ctx.fillText(`${this.debugAngle.toFixed(0)}° d=${this.debugDist.toFixed(0)}`, 8, this.r * 2 - 8);
+    }
+    ctx.restore();
   }
 
   update(frame) {
     if (!this.open) return;
     const now = performance.now();
-    const cursor = frame.cursor || null;
-    this.cursor = cursor;
 
-    // hover by cursor position
-    const hit = this._itemAtCursor(cursor);
-    if (hit !== this.hoverId) {
-      this.hoverId = hit;
-      this.hoverSince = hit ? now : 0;
-      this._syncHover();
+    if (frame.effects !== undefined && (frame.effects !== this.effectsPref || frame.perfMode !== this.perfMode)) {
+      this.setEffects(frame.effects, frame.perfMode);
     }
-    if (hit) this.lastInteractMs = now;
+    this.debug = !!frame.debug;
 
-    // dwell select
-    if (hit && this.hoverSince && (now - this.hoverSince) >= this.dwellMs && (now - this.lastSelectMs) > 700) {
-      this.select(hit);
+    const handsPresent = !!frame.handsPresent;
+    if (handsPresent) { this.sawHand = true; this.lastHandMs = now; }
+    if (frame.trackingActive && this.sawHand && now - this.lastHandMs > GRACE_MS) {
+      this.hide('no-hand');
       return;
     }
 
-    // pinch select
-    const pinch = !!frame.pinch;
-    const pinchStart = !!frame.pinchStart;
-    if (pinchStart && hit) {
-      this.select(hit);
-      this.pinchWas = true;
-      return;
-    }
-    // also support quick pinch tap over item
-    if (pinch && !this.pinchWas && hit) {
-      this.select(hit);
-      this.pinchWas = true;
-      return;
-    }
-    if (!pinch) this.pinchWas = false;
+    if (frame.fistGesture) { this.hide('fist'); return; }
 
-    // fist closes
-    if (frame.fistGesture) {
-      this.hide('fist');
+    const tip = frame.indexTip;
+    if (tip) {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const px = clamp(tip.x, 0, 1) * vw;
+      const py = clamp(tip.y, 0, 1) * vh;
+      const dx = px - this.cx;
+      const dy = py - this.cy;
+      const dist = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+      this.debugAngle = ang;
+      this.debugDist = dist;
+      this.inDead = dist <= this.r * 0.16;
+
+      this.tip = { x: px - (this.cx - this.r), y: py - (this.cy - this.r) };
+      this.trail.push({ x: this.tip.x, y: this.tip.y, t: now });
+      if (this.trail.length > 8) this.trail.shift();
+
+      this.trackSwipe(px, now);
+
+      if (dist > this.r * 0.16) {
+        const n = this.pageApps.length;
+        const step = 360 / n;
+        let best = 0;
+        let bestD = Infinity;
+        for (let i = 0; i < n; i++) {
+          const d = Math.abs(angDiffDeg(ang, -90 + i * step));
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        const curIdx = this.pageApps.findIndex((a) => a.id === this.hoverId);
+        let chosen = best;
+        if (curIdx >= 0) {
+          const curD = Math.abs(angDiffDeg(ang, -90 + curIdx * step));
+          if (curD <= step / 2 + 8) chosen = curIdx;
+        }
+        this.setHover(this.pageApps[chosen].id, 'hand');
+      }
+    } else {
+      this.tip = null;
+      this.inDead = false;
+      this.debugAngle = null;
+    }
+
+    if (this.hoverId && this.hoverSource === 'hand' && tip && !this.inDead) {
+      if (!this.hoverSince) this.hoverSince = now;
+      this.progress = clamp((now - this.hoverSince) / DWELL_MS, 0, 1);
+      if (this.progress >= 1) {
+        this.select(this.hoverId);
+        return;
+      }
+    } else {
+      this.progress = 0;
+      if (!this.hoverId) this.hoverSince = 0;
+    }
+    this.updateProgressUI();
+
+    if (frame.pinchStart && this.hoverId) {
+      this.select(this.hoverId);
       return;
     }
 
-    // auto close after idle, but pause while hovering icon
-    const hovering = !!this.hoverId;
-    if (!hovering && (now - this.lastInteractMs) > this.autoCloseMs) {
-      this.hide('timeout');
+    if (frame.swipe === 'left') this.changePage(1);
+    else if (frame.swipe === 'right') this.changePage(-1);
+  }
+
+  trackSwipe(px, now) {
+    if (this.pages.length < 2 || this.launching) return;
+    this.tipTrail.push({ x: px, t: now });
+    while (this.tipTrail.length && now - this.tipTrail[0].t > 300) this.tipTrail.shift();
+    if (now - this.lastPageMs < 700) return;
+    const first = this.tipTrail[0];
+    if (!first || now - first.t < 90) return;
+    const dx = px - first.x;
+    if (Math.abs(dx) > window.innerWidth * 0.18) {
+      this.changePage(dx < 0 ? 1 : -1);
+      this.lastPageMs = now;
+      this.tipTrail = [];
     }
   }
 }

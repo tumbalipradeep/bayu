@@ -10,6 +10,8 @@ const DEFAULTS = {
   showSkeleton: true,
   sound: true,
   debug: false,
+  effects: 'auto',       // auto | low | high
+  discDebug: false,
   weatherCity: '',
   hasOnboarded: false,
   standMode: 'auto',       // auto | on | off

@@ -33,6 +33,8 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
     setSkeleton: $('setSkeleton'),
     setSound: $('setSound'),
     setDebug: $('setDebug'),
+    setEffects: $('setEffects'),
+    setDiscDebug: $('setDiscDebug'),
     setStandMode: $('setStandMode'),
     setCity: $('setCity'),
     btnApplyCamera: $('btnApplyCamera'),
@@ -60,6 +62,8 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
     ['setSkeleton', 'showSkeleton', 'checked'],
     ['setSound', 'sound', 'checked'],
     ['setDebug', 'debug', 'checked'],
+    ['setEffects', 'effects'],
+    ['setDiscDebug', 'discDebug', 'checked'],
     ['setStandMode', 'standMode']
   ];
 
@@ -150,6 +154,8 @@ export function createUI({ onStart, onRecenter, onToggleMenu, onSettingsChange, 
       el.setSkeleton.checked = !!s.showSkeleton;
       el.setSound.checked = !!s.sound;
       el.setDebug.checked = !!s.debug;
+      el.setEffects.value = s.effects || 'auto';
+      el.setDiscDebug.checked = !!s.discDebug;
       el.setStandMode.value = s.standMode || 'auto';
       el.setCity.value = s.weatherCity || '';
     },

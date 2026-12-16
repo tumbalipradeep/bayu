@@ -101,18 +101,24 @@ After the first load, the app shell works offline (camera/hand tracking need the
 
 ## Stage (c) — app disc
 
-- Radial app disc (Notes, To-do, Pomodoro, Clock, Browser, Media, Calculator, Air Draw, Game, Camera, Themes, Settings)
-- Opens on **open-palm hold** (~0.5s) anchored to your palm, or with **Space** / the ◉ button
-- Select by **dwell** (~0.85s) or **pinch**; **fist** or the center button closes it
-- Idle auto-close after ~5s, paused while hovering an icon
+- Spell-circle inspired disc: layered concentric rings with original generated rune glyphs and tick marks, rotating at different speeds/directions
+- Opens on **open-palm hold** (~0.5s) and **locks** at the palm position (it does not follow your hand afterwards)
+- **Direction select:** the angle from the disc center to your index fingertip highlights the nearest icon (whole wedge is a target, with a center dead zone)
+- **Magnetic hysteresis:** the highlight stays on the current icon until the fingertip is clearly inside another wedge
+- Confirm by **pinch** (anywhere while an icon is highlighted) or **dwell** (~0.5s, shown as a filling arc around the icon)
+- Two-hand use: one open palm holds the disc, the other hand points
+- First ring shows up to 8 large icons; extra apps are on a second page (swipe left/right or the ‹ › buttons)
+- Stays open while a hand is near; closes after ~1s if tracking drops. **Fist** or the center button also closes it
+- Opening draws the circle, expands the rings, then staggers the icons in; closing reverses quickly
+- Cyan/white sparks, fingertip glow/trail, and a flare+pulse on launch (particles capped; pre-rendered ring textures; no blur in Low)
 - Touch/mouse fallback: click any icon; Settings opens the menu
-- Selecting an app currently shows a placeholder toast (panels arrive in stage (d))
+- Settings → **Disc effects** (Auto/Low/High) and **Disc debug** (wedge boundaries + angle)
 
 ### How to test stage (c)
 
-**Laptop:** start camera, hold an open palm still ~0.5s → disc appears at your palm. Move your hand to an icon (it highlights), hold ~0.85s or pinch to select. Make a fist to close. Also try `Space` and the ◉ button.
+**Laptop:** start camera, hold an open palm still ~0.5s → disc appears and stays put even if you move that hand. Point your index finger around the ring: the nearest icon highlights and the arc fills; hold ~0.5s or pinch to launch. Make a fist to close. Try `Space` and ◉ too. Enable Settings → Disc debug to see wedges and the angle.
 
-**Phone:** same as laptop in good light, or tap ◉ to open. Touch an icon to select, tap outside to close.
+**Phone:** same in good light, or tap ◉. Use the ‹ › buttons (or a quick sideways flick) for page 2. Touch an icon to select, tap outside to close. Try Effects Low/High and compare smoothness.
 
 ## Stage (d) — floating panels
 
