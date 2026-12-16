@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="Bayu">
   <meta name="description" content="Bayu - a mixed-reality workspace you control with your hands.">
   <title>Bayu</title>
-  <meta name="app-version" content="0.3.0-stage-b">
+  <meta name="app-version" content="0.4.0-stage-c">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
@@ -38,6 +38,7 @@
           <span class="dot" id="statusDot"></span>
           <span id="statusText">Starting…</span>
         </div>
+        <button class="icon-btn" id="btnDisc" type="button" aria-label="Open app disc" title="App disc (Space)">◉</button>
         <button class="icon-btn" id="btnFlipCamera" type="button" aria-label="Flip camera" title="Flip camera">⇄</button>
         <button class="icon-btn" id="btnRecenter" type="button" aria-label="Recenter view" title="Recenter (R)">◎</button>
         <button class="icon-btn" id="btnMenu" type="button" aria-label="Open menu" title="Menu (M)">☰</button>
@@ -55,7 +56,7 @@ inference: -- ms</div>
     <!-- gesture indicator -->
     <div class="gesture-indicator" id="gestureIndicator">
       <span class="gi-dot" id="giDot"></span>
-      <span id="giText">Hand tracking: waiting for stage (b)</span>
+      <span id="giText">Hand tracking: waiting to start</span>
     </div>
 
     <!-- center hint / onboarding anchor -->
@@ -149,7 +150,7 @@ inference: -- ms</div>
             <button class="small-btn" id="btnResetLayout" type="button">Reset layout</button>
             <button class="small-btn" id="btnAbout" type="button">About / controls</button>
           </div>
-          <p class="field-note" id="buildNote">Stage (b): camera + hand tracking. App disc and panels arrive next.</p>
+          <p class="field-note" id="buildNote">Stage (c): app disc. Panels arrive next.</p>
         </div>
       </div>
     </section>
@@ -170,7 +171,7 @@ inference: -- ms</div>
             <li>Use back camera (default) or front camera from Settings.</li>
             <li>Move the phone to look around; panels stay anchored.</li>
             <li>Touch works as a fallback for every action.</li>
-            <li>Hand gestures come in stage (b).</li>
+            <li>Hold an open palm to open the app disc, then pinch an app.</li>
           </ul>
         </div>
         <div class="about-col">
@@ -178,7 +179,7 @@ inference: -- ms</div>
           <ul>
             <li>Webcam is mirrored so movement feels natural.</li>
             <li>Drag to look around, scroll to zoom.</li>
-            <li><kbd>R</kbd> recenter, <kbd>M</kbd> menu, <kbd>H</kbd> skeleton, <kbd>S</kbd> screenshot.</li>
+            <li><kbd>Space</kbd> app disc, <kbd>R</kbd> recenter, <kbd>M</kbd> menu, <kbd>H</kbd> skeleton, <kbd>S</kbd> screenshot.</li>
             <li>Mouse/keyboard work as full fallback.</li>
           </ul>
         </div>

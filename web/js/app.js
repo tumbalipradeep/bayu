@@ -8,6 +8,7 @@ import { clamp } from './utils.js';
 import { HandTracker } from './hands.js';
 import { initGestureEngine, processFrame, resetGestureEngine } from './gestures.js';
 import { OverlayRenderer } from './overlay.js';
+import { AppDisc } from './disc.js';
 
 const app = document.getElementById('app');
 const video = document.getElementById('camera');
@@ -19,8 +20,9 @@ const tracker = new HandTracker();
 const overlay = new OverlayRenderer(overlayCanvas);
 let scene = null;
 let ui = null;
+let disc = null;
 
-const APP_VERSION = '0.3.0-stage-b';
+const APP_VERSION = '0.4.0-stage-c';
 
 const runtime = {
   deviceKind: 'laptop',
@@ -448,6 +450,15 @@ function onTrackingResult(res) {
     ui.setGestureStatus('No hand detected. Show your hand to the camera.', false);
   }
 
+  // Open-palm hold opens the app disc anchored to the palm.
+  if (g === 'open_palm_hold' && disc) {
+    const palm = primary?.palmCenter || runtime.lastHands[0]?.palmCenter;
+    const at = palm && Number.isFinite(palm[0]) && Number.isFinite(palm[1])
+      ? { x: palm[0], y: palm[1] }
+      : { x: 0.5, y: 0.5 };
+    disc.show(at);
+  }
+
   adaptivePerfCheck(runtime.inferenceMs);
 }
 
@@ -511,6 +522,18 @@ function renderOverlay(now) {
     showSkeleton: !!settings.get('showSkeleton'),
     gesture: runtime.lastGesture?.primary || null
   });
+
+  if (disc) {
+    const g = runtime.lastGesture;
+    const gestures = g?.gestures || [];
+    const primaryHand = (runtime.lastHands || [])[0];
+    disc.update({
+      cursor: interp.cursor ? { x: interp.cursor[0], y: interp.cursor[1] } : null,
+      pinch: !!primaryHand?.pinch,
+      pinchStart: gestures.includes('pinch_start'),
+      fistGesture: gestures.includes('fist_gesture')
+    });
+  }
 }
 
 function frame(now) {
@@ -570,12 +593,13 @@ function bindKeys() {
       showToast('Screenshot arrives in stage (d).');
     }
     if (k === ' ' || k === 'spacebar') {
-      // App disc toggle arrives in stage (c). Must ignore while text input focused.
+      // App disc toggle. Must ignore while text input focused.
       if (isTextInputFocused()) return;
       e.preventDefault();
-      showToast('App disc arrives in stage (c).');
+      disc?.toggle({ x: 0.5, y: 0.5 });
     }
     if (k === 'escape') {
+      disc?.hide('escape');
       ui.setMenuOpen(false);
       ui.setAboutOpen(false);
     }
@@ -594,6 +618,17 @@ async function init() {
     onAbout,
     onAboutClose
   });
+
+  disc = new AppDisc({
+    onSelect: (id) => {
+      if (id === 'settings') return;
+      const label = id.charAt(0).toUpperCase() + id.slice(1);
+      showToast(`${label} panel arrives in stage (d).`);
+    },
+    onClose: () => {},
+    onRequestSettings: () => onToggleMenu(true)
+  });
+  document.getElementById('btnDisc')?.addEventListener('click', () => disc.toggle({ x: 0.5, y: 0.5 }));
 
   ui.syncSettings(settings.all());
   applyDeviceMode();

@@ -6,7 +6,7 @@
 
 **Bayu** is a browser mixed-reality workspace you control with your hands. It uses your camera for passthrough, tracks your hands, and puts floating panels in front of you — a "VR without VR" that runs on a phone or laptop with no extra hardware.
 
-> Status: **Stage (b) complete** (camera + PWA shell + hand tracking/gesture engine). Floating panels and the app disc UI arrive in stage (c).
+> Status: **Stage (c) complete** (app disc launcher). Floating panels arrive in stage (d).
 
 ## Features (planned / in progress)
 
@@ -98,6 +98,21 @@ After the first load, the app shell works offline (camera/hand tracking need the
 4. Open Menu → enable *Debug overlay*. Confirm inference ms and FPS are shown (Lite throttles detection; camera should remain smooth).
 5. Try gestures: point (index only), pinch (thumb+index), open palm, fist, hold open palm still ~0.5s (debug shows `open_palm_hold`). Try front camera too (should mirror and labels should still match your real hand).
 6. Confirm touch/menu still works if hand tracking is unavailable/blocked.
+
+## Stage (c) — app disc
+
+- Radial app disc (Notes, To-do, Pomodoro, Clock, Browser, Media, Calculator, Air Draw, Game, Camera, Themes, Settings)
+- Opens on **open-palm hold** (~0.5s) anchored to your palm, or with **Space** / the ◉ button
+- Select by **dwell** (~0.85s) or **pinch**; **fist** or the center button closes it
+- Idle auto-close after ~5s, paused while hovering an icon
+- Touch/mouse fallback: click any icon; Settings opens the menu
+- Selecting an app currently shows a placeholder toast (panels arrive in stage (d))
+
+### How to test stage (c)
+
+**Laptop:** start camera, hold an open palm still ~0.5s → disc appears at your palm. Move your hand to an icon (it highlights), hold ~0.85s or pinch to select. Make a fist to close. Also try `Space` and the ◉ button.
+
+**Phone:** same as laptop in good light, or tap ◉ to open. Touch an icon to select, tap outside to close.
 
 ## Tech
 

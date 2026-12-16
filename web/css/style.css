@@ -372,3 +372,83 @@ kbd {
 @media (pointer: coarse) {
   .icon-btn { width: 46px; height: 46px; }
 }
+
+/* App disc */
+.app-disc {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+}
+.app-disc.open { pointer-events: auto; }
+.disc-ring {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(18,22,30,0.92) 0 22%, rgba(18,22,30,0.72) 23%, rgba(18,22,30,0.72) 64%, rgba(10,12,16,0.35) 65%, rgba(10,12,16,0.15) 100%);
+  border: 1px solid rgba(94,224,255,0.25);
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.04), 0 18px 60px rgba(0,0,0,0.45), 0 0 40px rgba(94,224,255,0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.disc-ring::before {
+  content: '';
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.08);
+  pointer-events: none;
+}
+.disc-center {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: 78px; height: 78px;
+  border-radius: 50%;
+  border: 1px solid rgba(94,224,255,0.35);
+  background: rgba(12,16,22,0.9);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-shadow: 0 0 0 6px rgba(94,224,255,0.05);
+}
+.disc-center:hover, .disc-center:focus-visible { border-color: var(--acc); background: rgba(20,30,40,0.96); outline: none; }
+.disc-center-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 12px rgba(94,224,255,0.8); }
+.disc-center-label { font-size: 10px; color: var(--muted); letter-spacing: 0.04em; }
+
+.disc-item {
+  position: absolute;
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(24,30,40,0.88);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  transition: transform .12s ease, border-color .12s ease, background .12s ease, box-shadow .12s ease;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.25);
+}
+.disc-item:hover, .disc-item:focus-visible {
+  transform: scale(1.06);
+  border-color: rgba(94,224,255,0.45);
+  outline: none;
+}
+.disc-item.hover {
+  transform: scale(1.1);
+  border-color: rgba(94,224,255,0.8);
+  background: rgba(30,46,58,0.96);
+  box-shadow: 0 0 0 2px rgba(94,224,255,0.18), 0 0 24px rgba(94,224,255,0.18), 0 10px 24px rgba(0,0,0,0.35);
+}
+.disc-icon { font-size: 18px; line-height: 1; color: var(--acc); font-weight: 700; }
+.disc-label { font-size: 9px; line-height: 1.1; color: #d9e5ef; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+
+@media (max-width: 700px) {
+  .disc-center { width: 68px; height: 68px; }
+  .disc-label { font-size: 8px; }
+}
